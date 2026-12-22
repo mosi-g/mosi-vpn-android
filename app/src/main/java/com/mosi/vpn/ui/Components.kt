@@ -3,7 +3,6 @@ package com.mosi.vpn.ui
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -19,16 +18,15 @@ class Components(private val ctx: Context, private val ui: UiKit) {
 
     fun card(): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        background = ui.box(MosiTheme.surface, 24f, MosiTheme.outline, 1f)
+        background = ui.box(MosiTheme.surface, 26f, MosiTheme.outline, 1f)
         setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
     }
 
     fun section(title: String): TextView = TextView(ctx).apply {
         text = title
-        textSize = 11f
-        letterSpacing = 0.12f
-        setTextColor(MosiTheme.muted)
-        typeface = MosiTheme.medium
+        textSize = 13f
+        setTextColor(MosiTheme.accent)
+        typeface = MosiTheme.bold
         setPadding(0, 0, 0, ui.dp(2))
     }
 
@@ -49,6 +47,15 @@ class Components(private val ctx: Context, private val ui: UiKit) {
 
     fun divider(): View = View(ctx).apply { setBackgroundColor(MosiTheme.outline) }
 
+    fun chip(label: String): TextView = TextView(ctx).apply {
+        text = label
+        textSize = 12.5f
+        gravity = Gravity.CENTER
+        setTextColor(MosiTheme.muted)
+        setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6))
+        background = ui.box(MosiTheme.input, 999f, MosiTheme.outline, 1f)
+    }
+
     fun textField(
         initial: String,
         hintText: String? = null,
@@ -62,7 +69,7 @@ class Components(private val ctx: Context, private val ui: UiKit) {
         inputType = inputTypeFlags
         setTextColor(MosiTheme.text)
         setHintTextColor(MosiTheme.muted)
-        background = ui.box(MosiTheme.input, 14f, MosiTheme.outline, 1f)
+        background = ui.box(MosiTheme.input, 16f, MosiTheme.outline, 1f)
         setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
     }
 
@@ -76,6 +83,20 @@ class Components(private val ctx: Context, private val ui: UiKit) {
         setTextColor(MosiTheme.text)
         background = ui.box(MosiTheme.surfaceHigh, 999f, MosiTheme.outline, 1f)
         setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
+        setOnClickListener { click() }
+    }
+
+    fun accentButton(title: String, click: () -> Unit): Button = Button(ctx).apply {
+        text = title
+        isAllCaps = false
+        textSize = 13.5f
+        typeface = MosiTheme.bold
+        minHeight = 0
+        minimumHeight = 0
+        stateListAnimator = null
+        setTextColor(MosiTheme.accentInk)
+        background = ui.box(MosiTheme.accent, 999f)
+        setPadding(ui.dp(16), ui.dp(9), ui.dp(16), ui.dp(9))
         setOnClickListener { click() }
     }
 
@@ -111,11 +132,11 @@ class Components(private val ctx: Context, private val ui: UiKit) {
             isChecked = checked
             thumbTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(MosiTheme.accent, MosiTheme.idle)
+                intArrayOf(MosiTheme.teal, MosiTheme.idle)
             )
             trackTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.parseColor("#2E6B4C"), Color.parseColor("#2A3340"))
+                intArrayOf(Color.parseColor("#14524A"), Color.parseColor("#2A2145"))
             )
         }
         row.addView(labels)

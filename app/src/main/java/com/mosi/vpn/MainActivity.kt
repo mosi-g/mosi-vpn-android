@@ -14,30 +14,33 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.mosi.vpn.ui.Components
-import com.mosi.vpn.ui.ConnectHero
-import com.mosi.vpn.ui.MosiTheme
-import com.mosi.vpn.ui.ServerCard
-import com.mosi.vpn.ui.SettingsCard
 import com.mosi.vpn.core.ConfigCheck
 import com.mosi.vpn.core.ConfigVault
 import com.mosi.vpn.core.IpCheck
 import com.mosi.vpn.core.Prefs
+import com.mosi.vpn.core.Routes
 import com.mosi.vpn.core.Settings
 import com.mosi.vpn.core.VpnState
 import com.mosi.vpn.tunnel.TunnelService
+import com.mosi.vpn.ui.Components
+import com.mosi.vpn.ui.ConnectPage
+import com.mosi.vpn.ui.MosiTheme
+import com.mosi.vpn.ui.RoutesPage
+import com.mosi.vpn.ui.ServerCard
+import com.mosi.vpn.ui.SettingsCard
 import com.mosi.vpn.ui.UiKit
 import kotlin.concurrent.thread
 
 /**
- * Single-screen shell: header, connect hero, server card, settings card.
- * All view construction lives in com.mosi.vpn.ui; this activity owns
- * lifecycle, permissions and the connect/disconnect/import actions.
+ * Persian RTL shell with three tabs — اتصال / راه‌ها / تنظیمات — and a
+ * floating pill tab bar. All view construction lives in com.mosi.vpn.ui;
+ * this activity owns lifecycle, permissions and the actions.
  *
  * Screenshots are allowed (no FLAG_SECURE) at the owner's request: the
  * entry config can be visible in the editor, so treat screenshots of
@@ -46,14 +49,18 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
 
     private lateinit var ui: UiKit
-    private lateinit var hero: ConnectHero
+    private lateinit var connectPage: ConnectPage
+    private lateinit var routesPage: RoutesPage
     private lateinit var serverCard: ServerCard
     private lateinit var settingsCard: SettingsCard
+    private lateinit var pages: List<View>
+    private lateinit var tabLabels: List<TextView>
+    private var currentTab = 0
 
     private val handler = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
         override fun run() {
-            hero.render()
+            connectPage.render()
             handler.postDelayed(this, 500)
         }
     }
@@ -63,9 +70,13 @@ class MainActivity : Activity() {
         ui = UiKit(this)
         val components = Components(this, ui)
 
-        hero = ConnectHero(this, ui, components) {
-            if (VpnState.connected || VpnState.busy) disconnect() else connect()
-        }
+        connectPage = ConnectPage(
+            this, ui, components,
+            onToggle = {
+                if (VpnState.connected || VpnState.busy) disconnect() else connect()
+            },
+            onOpenRoutes = { showTab(1) }
+        )
         serverCard = ServerCard(
             this, ui, components,
             onImport = { importConfig() },
@@ -73,34 +84,88 @@ class MainActivity : Activity() {
             onDelete = { deleteConfig() }
         )
         settingsCard = SettingsCard(this, ui, components) { showSplitDialog() }
+        routesPage = RoutesPage(
+            this, ui, components,
+            configText = { currentConfigText() },
+            onSelectionChanged = { refreshRouteChip() }
+        )
 
-        val root = LinearLayout(this).apply {
+        val connectView = connectPage.build()
+        val routesView = routesPage.build()
+        val settingsView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(MosiTheme.bg)
-            setPadding(ui.dp(18), ui.dp(20), ui.dp(18), ui.dp(28))
+            addView(serverCard.build())
+            addView(settingsCard.build(), ui.lp(top = ui.dp(14)))
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "تنظیمات از اتصال بعدی اعمال می‌شن.\nMosi VPN " +
+                        BuildConfig.VERSION_NAME
+                    textSize = 11.5f
+                    setTextColor(MosiTheme.muted)
+                    gravity = Gravity.CENTER
+                },
+                ui.lp(top = ui.dp(18))
+            )
         }
-        root.addView(buildHeader(components))
-        root.addView(hero.build(), ui.lp(top = ui.dp(18)))
-        root.addView(serverCard.build(), ui.lp(top = ui.dp(14)))
-        root.addView(settingsCard.build(), ui.lp(top = ui.dp(14)))
-        root.addView(
-            TextView(this).apply {
-                text = "Settings apply on the next connect.\nMosi VPN " + BuildConfig.VERSION_NAME
-                textSize = 11.5f
-                setTextColor(MosiTheme.muted)
-                gravity = Gravity.CENTER
-            },
-            ui.lp(top = ui.dp(18))
-        )
+        pages = listOf(connectView, routesView, settingsView)
 
-        setContentView(
-            ScrollView(this).apply {
+        val content = FrameLayout(this)
+        pages.forEachIndexed { index, page ->
+            val scroll = ScrollView(this).apply {
                 isFillViewport = true
-                fitsSystemWindows = true
                 setBackgroundColor(MosiTheme.bg)
-                addView(root)
+                visibility = if (index == 0) View.VISIBLE else View.GONE
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(ui.dp(18), ui.dp(14), ui.dp(18), ui.dp(110))
+                    addView(page)
+                })
             }
+            content.addView(
+                scroll,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        // Keep references to the scroll wrappers for tab switching.
+        pageWrappers = (0 until content.childCount).map { content.getChildAt(it) }
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(MosiTheme.bg)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            fitsSystemWindows = true
+        }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        column.addView(buildHeader(), ui.lp(top = ui.dp(16), start = ui.dp(18), end = ui.dp(18)))
+        column.addView(
+            content,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
         )
+        root.addView(
+            column,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        root.addView(buildTabBar(), FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM
+        ).apply {
+            marginStart = ui.dp(18); marginEnd = ui.dp(18); bottomMargin = ui.dp(18)
+        })
+        setContentView(root)
+
+        refreshServerLine()
+        refreshRouteChip()
+        connectPage.render()
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -109,14 +174,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildHeader(components: Components): View {
+    private var pageWrappers: List<View> = emptyList()
+
+    private fun buildHeader(): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
-            background = ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
+            background = ui.aurora(16f)
             setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7))
             layoutParams = LinearLayout.LayoutParams(ui.dp(48), ui.dp(48))
         }
@@ -126,13 +193,13 @@ class MainActivity : Activity() {
                 .apply { marginStart = ui.dp(12) }
         }
         titles.addView(TextView(this).apply {
-            text = "Mosi VPN"
+            text = "موسی VPN"
             textSize = 23f
             setTextColor(MosiTheme.text)
-            typeface = MosiTheme.medium
+            typeface = MosiTheme.bold
         })
         titles.addView(TextView(this).apply {
-            text = "Encrypted tunnel client"
+            text = "تونل رمزنگاری‌شده‌ات، با راه دلخواه خودت"
             textSize = 12f
             setTextColor(MosiTheme.muted)
         })
@@ -141,12 +208,107 @@ class MainActivity : Activity() {
         return row
     }
 
+    private fun buildTabBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = ui.box(MosiTheme.surfaceHigh, 999f, MosiTheme.outline, 1f)
+            setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6))
+            elevation = ui.dp(10).toFloat()
+        }
+        val names = listOf("اتصال", "راه‌ها", "تنظیمات")
+        tabLabels = names.mapIndexed { index, name ->
+            TextView(this).apply {
+                text = name
+                textSize = 14.5f
+                gravity = Gravity.CENTER
+                typeface = MosiTheme.bold
+                setPadding(0, ui.dp(11), 0, ui.dp(11))
+                isClickable = true
+                setOnClickListener { showTab(index) }
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            }.also { bar.addView(it) }
+        }
+        paintTabs()
+        return bar
+    }
+
+    private fun paintTabs() {
+        tabLabels.forEachIndexed { index, label ->
+            if (index == currentTab) {
+                label.background = ui.box(MosiTheme.accent, 999f)
+                label.setTextColor(MosiTheme.accentInk)
+            } else {
+                label.background = null
+                label.setTextColor(MosiTheme.muted)
+            }
+        }
+    }
+
+    private fun showTab(index: Int) {
+        if (index == currentTab) return
+        currentTab = index
+        paintTabs()
+        pageWrappers.forEachIndexed { i, wrapper ->
+            if (i == index) {
+                wrapper.visibility = View.VISIBLE
+                wrapper.alpha = 0f
+                wrapper.translationY = ui.dp(16).toFloat()
+                wrapper.animate().alpha(1f).translationY(0f).setDuration(280).start()
+            } else {
+                wrapper.visibility = View.GONE
+            }
+        }
+        if (index == 1) routesPage.refresh()
+        if (index == 0) {
+            refreshServerLine()
+            refreshRouteChip()
+            connectPage.render()
+        }
+    }
+
+    // ------------------------------------------------------------- helpers
+
+    private fun currentConfigText(): String {
+        val edited = if (::serverCard.isInitialized) {
+            serverCard.configEdit.text.toString()
+        } else {
+            ""
+        }
+        if (edited.isNotBlank()) return edited
+        return try {
+            ConfigVault.load(this) ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun refreshServerLine() {
+        val text = currentConfigText()
+        if (text.isBlank()) {
+            connectPage.setServerLine("هنوز کانفیگی نیست؛ از تب تنظیمات واردش کن.")
+            return
+        }
+        val routes = Routes.parse(text)
+        val summary = ConfigCheck.summary(text)
+        val address = summary.address ?: "کانفیگ بارگذاری شده"
+        connectPage.setServerLine(
+            "$address\n${routes.size} راه در کانفیگ هست؛ از تب راه‌ها تست و انتخابشون کن."
+        )
+    }
+
+    private fun refreshRouteChip() {
+        connectPage.setRouteLabel(routesPage.selectionLabel())
+    }
+
     // ------------------------------------------------------------- actions
 
     private fun connect() {
         val text = serverCard.configEdit.text.toString().trim()
         if (text.isEmpty()) {
-            toast("Paste or import the entry config first")
+            toast("اول کانفیگ رو بچسبون یا وارد کن")
+            showTab(2)
             return
         }
         val configErrors = ConfigCheck.validate(text)
@@ -157,33 +319,33 @@ class MainActivity : Activity() {
         val dnsInput = settingsCard.dnsField.text.toString().trim()
         val dnsList = IpCheck.parseDnsList(dnsInput)
         if (dnsInput.isNotEmpty() && dnsList.isEmpty()) {
-            toast("DNS must be numeric IP addresses, comma-separated")
+            toast("DNS باید آدرس عددی باشه، با کاما جدا شده")
             return
         }
         if (dnsList.isNotEmpty() && dnsList.none { IpCheck.isIpv4(it) }) {
-            toast("Add at least one IPv4 DNS server")
+            toast("حداقل یه DNS نسخه IPv4 بذار")
             return
         }
         val bypassLan = settingsCard.bypassSwitch?.isChecked ?: false
         if (bypassLan && dnsList.any { IpCheck.isPrivateOrReserved(it) }) {
-            // With LAN bypassed, a LAN resolver would receive queries
-            // outside the tunnel.
-            toast("LAN DNS would leak with Bypass local network on; use a public DNS")
+            toast("با دور زدن شبکه محلی، DNS محلی لو می‌ره؛ DNS عمومی بذار")
             return
         }
         val settings = settingsCard.readInto(Prefs.load(this))
         if (settings.splitMode == Settings.MODE_ONLY && settings.splitApps.isEmpty()) {
-            toast("Select at least one app for per-app proxy")
+            toast("برای پروکسی هر اپ حداقل یه اپ انتخاب کن")
             return
         }
         Prefs.save(this, settings)
         try {
             ConfigVault.save(this, text + "\n")
         } catch (e: Exception) {
-            toast("Could not store config securely: ${e.message}")
+            toast("کانفیگ امن ذخیره نشد: ${e.message}")
             return
         }
         if (serverCard.expanded) serverCard.setExpanded(false)
+        refreshServerLine()
+        refreshRouteChip()
 
         val prep = VpnService.prepare(this)
         if (prep != null) {
@@ -212,7 +374,10 @@ class MainActivity : Activity() {
         ConfigVault.clear(this)
         serverCard.configEdit.setText("")
         serverCard.refreshSummary()
-        toast("Config deleted")
+        routesPage.refresh(animate = false)
+        refreshServerLine()
+        refreshRouteChip()
+        toast("کانفیگ حذف شد")
     }
 
     private fun importConfig() {
@@ -227,44 +392,47 @@ class MainActivity : Activity() {
         val manager = getSystemService(ClipboardManager::class.java)
         val clip = manager?.primaryClip
         if (clip == null || clip.itemCount == 0) {
-            toast("Clipboard is empty")
+            toast("کلیپ‌بورد خالیه")
             return
         }
         val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
         if (text.isBlank()) {
-            toast("Clipboard is empty")
+            toast("کلیپ‌بورد خالیه")
             return
         }
         if (text.toByteArray(Charsets.UTF_8).size > ConfigCheck.MAX_CONFIG_BYTES) {
-            toast("Clipboard content is too large for a config")
+            toast("محتوای کلیپ‌بورد برای کانفیگ زیادی بزرگه")
             return
         }
         serverCard.configEdit.setText(text)
-        // The config contains secrets; do not leave them on the clipboard
-        // for every other app to read.
+        serverCard.refreshSummary()
+        routesPage.refresh(animate = false)
+        refreshServerLine()
+        refreshRouteChip()
+        // The config contains secrets; do not leave them on the clipboard.
         if (Build.VERSION.SDK_INT >= 28) {
             try {
                 manager.clearPrimaryClip()
             } catch (_: Exception) {
             }
         }
-        toast("Pasted; clipboard cleared")
+        toast("چسبونده شد؛ کلیپ‌بورد پاک شد")
     }
 
     // -------------------------------------------------------- per-app proxy
 
     private fun showSplitDialog() {
         val current = Prefs.load(this)
-        val modes = arrayOf<CharSequence>("All apps", "Only selected apps", "All apps except selected")
+        val modes = arrayOf<CharSequence>("همه اپ‌ها", "فقط اپ‌های انتخابی", "همه به‌جز انتخابی‌ها")
         var chosen = when (current.splitMode) {
             Settings.MODE_ONLY -> 1
             Settings.MODE_EXCLUDE -> 2
             else -> 0
         }
         AlertDialog.Builder(this)
-            .setTitle("Per-app proxy")
+            .setTitle("پروکسی هر اپ")
             .setSingleChoiceItems(modes, chosen) { _, which -> chosen = which }
-            .setPositiveButton("Continue") { _, _ ->
+            .setPositiveButton("ادامه") { _, _ ->
                 when (chosen) {
                     0 -> {
                         Prefs.save(this, current.copy(splitMode = Settings.MODE_ALL))
@@ -274,42 +442,42 @@ class MainActivity : Activity() {
                     else -> pickApps(Settings.MODE_EXCLUDE, current)
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("لغو", null)
             .show()
     }
 
     private fun pickApps(mode: String, current: Settings) {
-        toast("Loading apps…")
+        toast("در حال بارگذاری اپ‌ها…")
         thread(name = "mosi-app-list") {
             val apps = loadLaunchableApps()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (apps.isEmpty()) {
-                    toast("No launchable apps found")
+                    toast("اپی پیدا نشد")
                     return@runOnUiThread
                 }
                 val labels = Array<CharSequence>(apps.size) { apps[it].label }
                 val selected = BooleanArray(apps.size) { apps[it].pkg in current.splitApps }
                 AlertDialog.Builder(this)
                     .setTitle(
-                        if (mode == Settings.MODE_ONLY) "Apps that use the VPN"
-                        else "Apps that bypass the VPN"
+                        if (mode == Settings.MODE_ONLY) "اپ‌هایی که از VPN رد می‌شن"
+                        else "اپ‌هایی که VPN رو دور می‌زنن"
                     )
                     .setMultiChoiceItems(labels, selected) { _, index, value ->
                         selected[index] = value
                     }
-                    .setPositiveButton("Save") { _, _ ->
+                    .setPositiveButton("ذخیره") { _, _ ->
                         val picked = apps.filterIndexed { index, _ -> selected[index] }
                             .map { it.pkg }
                             .toSet()
                         if (mode == Settings.MODE_ONLY && picked.isEmpty()) {
-                            toast("Select at least one app")
+                            toast("حداقل یه اپ انتخاب کن")
                         } else {
                             Prefs.save(this, current.copy(splitMode = mode, splitApps = picked))
                             settingsCard.refreshSplitLabel()
                         }
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton("لغو", null)
                     .show()
             }
         }
@@ -327,8 +495,6 @@ class MainActivity : Activity() {
             .sortedBy { it.label.lowercase() }
             .toList()
     }
-
-    // ------------------------------------------------------------- helpers
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
@@ -350,8 +516,6 @@ class MainActivity : Activity() {
                     data?.data?.let { uri ->
                         try {
                             val bytes = contentResolver.openInputStream(uri)?.use { input ->
-                                // Bounded read: a config is a few KB; never
-                                // pull an unbounded file into memory.
                                 val buffer = ByteArray(ConfigCheck.MAX_CONFIG_BYTES + 1)
                                 var total = 0
                                 while (total < buffer.size) {
@@ -360,15 +524,19 @@ class MainActivity : Activity() {
                                     total += read
                                 }
                                 buffer.copyOf(total)
-                            } ?: throw IllegalStateException("Could not open file")
+                            } ?: throw IllegalStateException("فایل باز نشد")
                             if (bytes.size > ConfigCheck.MAX_CONFIG_BYTES) {
-                                toast("File is too large for a config")
+                                toast("فایل برای کانفیگ زیادی بزرگه")
                                 return@let
                             }
                             serverCard.configEdit.setText(String(bytes, Charsets.UTF_8))
-                            toast("Config imported")
+                            serverCard.refreshSummary()
+                            routesPage.refresh(animate = false)
+                            refreshServerLine()
+                            refreshRouteChip()
+                            toast("کانفیگ وارد شد")
                         } catch (e: Exception) {
-                            toast("Import failed: ${e.message}")
+                            toast("وارد کردن نشد: ${e.message}")
                         }
                     }
                 }
@@ -379,7 +547,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handler.removeCallbacks(poll)
-        hero.render()
+        connectPage.render()
         handler.post(poll)
     }
 

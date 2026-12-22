@@ -90,8 +90,23 @@ object ConfigVault {
         if (errors.isNotEmpty()) {
             throw IllegalStateException(errors.first())
         }
+        // Manually pinned route: promote it to primary in the runtime
+        // copy only; the stored config keeps its original order. A
+        // selection that no longer exists falls back to automatic.
+        val selection = Prefs.routeSelection(ctx)
+        val effective = if (selection != null &&
+            Routes.parse(text).any { it.key == selection }
+        ) {
+            Routes.promote(text, selection)
+        } else {
+            text
+        }
+        val runtimeErrors = ConfigCheck.validate(effective)
+        if (runtimeErrors.isNotEmpty()) {
+            throw IllegalStateException(runtimeErrors.first())
+        }
         val runtime = File(ctx.filesDir, RUNTIME_NAME)
-        runtime.writeText(ConfigCheck.rewriteListenPort(text, port), Charsets.UTF_8)
+        runtime.writeText(ConfigCheck.rewriteListenPort(effective, port), Charsets.UTF_8)
         // Best effort: owner-only permissions (app-private dir already is).
         runtime.setReadable(false, false)
         runtime.setReadable(true, true)

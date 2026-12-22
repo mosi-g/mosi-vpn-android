@@ -33,16 +33,16 @@ class SettingsCard(
     fun build(): View {
         val prefs = Prefs.load(ctx)
         val card = components.card()
-        card.addView(components.section("CONNECTION"))
+        card.addView(components.section("اتصال"))
 
-        card.addView(components.fieldLabel("DNS servers"))
+        card.addView(components.fieldLabel("سرورهای DNS"))
         dnsField = components.textField(
             initial = prefs.dns,
             hintText = Settings.DEFAULT_DNS,
             inputTypeFlags = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         )
         card.addView(dnsField, ui.lp(top = ui.dp(6)))
-        card.addView(components.hint("Numeric DNS servers, comma-separated. They resolve through the tunnel."))
+        card.addView(components.hint("آدرس‌های عددی DNS با کاما جدا بشن؛ از داخل تونل حل می‌شن."))
 
         val mtuRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -53,7 +53,7 @@ class SettingsCard(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         mtuLabels.addView(components.fieldLabel("MTU"))
-        mtuLabels.addView(components.hint("1280–9000. Use 1400 if large transfers stall."))
+        mtuLabels.addView(components.hint("بین 1280 تا 9000. اگه انتقال‌های بزرگ گیر می‌کنن 1400 بذار."))
         mtuField = components.textField(
             initial = prefs.mtu.toString(),
             inputTypeFlags = InputType.TYPE_CLASS_NUMBER
@@ -67,22 +67,22 @@ class SettingsCard(
 
         ipv6Switch = components.switchRow(
             card,
-            "Route IPv6",
-            "Keep off unless your exit server has working IPv6. IPv4-only exits stall on IPv6-first sites (Google, Speedtest).",
+            "عبور IPv6",
+            "خاموش بمونه مگه سرور خروجیت IPv6 سالم داشته باشه؛ وگرنه سایت‌های IPv6-first گیر می‌کنن.",
             prefs.ipv6
         )
 
         if (Build.VERSION.SDK_INT >= 33) {
             bypassSwitch = components.switchRow(
                 card,
-                "Bypass local network",
-                "Keep LAN, printers and casting traffic outside the VPN.",
+                "دور زدن شبکه محلی",
+                "ترافیک LAN و پرینتر و کست بیرون VPN می‌مونه.",
                 prefs.bypassLan
             )
         }
 
         card.addView(components.divider(), ui.lp(height = ui.dp(1), top = ui.dp(14), bottom = ui.dp(14)))
-        card.addView(components.section("PER-APP PROXY"))
+        card.addView(components.section("پروکسی هر اپ"))
         val splitRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -94,9 +94,9 @@ class SettingsCard(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         splitRow.addView(splitLabel)
-        splitRow.addView(components.smallButton("Change") { onChangeSplit() })
+        splitRow.addView(components.smallButton("تغییر") { onChangeSplit() })
         card.addView(splitRow, ui.lp(top = ui.dp(4)))
-        card.addView(components.hint("Send all apps, only chosen apps, or all except chosen apps through the tunnel."))
+        card.addView(components.hint("همه اپ‌ها، فقط اپ‌های انتخابی، یا همه به‌جز انتخابی‌ها از تونل رد بشن."))
         return card
     }
 

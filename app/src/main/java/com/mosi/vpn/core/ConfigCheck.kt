@@ -37,6 +37,7 @@ object ConfigCheck {
         val inbounds = mutableListOf<MutableMap<String, String>>()
         val outbounds = mutableListOf<MutableMap<String, String>>()
         val rules = mutableListOf<MutableMap<String, String>>()
+        val links = mutableListOf<MutableMap<String, String>>()
         var section = ""
         var current: MutableMap<String, String>? = null
 
@@ -50,6 +51,7 @@ object ConfigCheck {
                     "inbound" -> mutableMapOf<String, String>().also { inbounds.add(it) }
                     "outbound" -> mutableMapOf<String, String>().also { outbounds.add(it) }
                     "route.rule" -> mutableMapOf<String, String>().also { rules.add(it) }
+                    "link" -> mutableMapOf<String, String>().also { links.add(it) }
                     else -> null
                 }
                 if (name in FORBIDDEN_SECTIONS || name.startsWith("forward") ||
@@ -111,6 +113,22 @@ object ConfigCheck {
         val carrier = top["carrier"]?.lowercase()
         if (carrier != null && carrier !in ALLOWED_CARRIERS && !carrier.startsWith("quic")) {
             errors.add("carrier \"$carrier\" is not supported on Android")
+        }
+        // [[link]] routes get the same carrier restrictions as the
+        // primary, and may not smuggle file-path overrides past the
+        // top-level denylist.
+        for (link in links) {
+            val linkCarrier = link["carrier"]?.lowercase()
+            if (linkCarrier.isNullOrBlank() || link["addr"].isNullOrBlank()) {
+                errors.add("Every [[link]] needs a carrier and an addr")
+            } else if (linkCarrier !in ALLOWED_CARRIERS && !linkCarrier.startsWith("quic")) {
+                errors.add("link carrier \"$linkCarrier\" is not supported on Android")
+            }
+            for (key in FORBIDDEN_LINK_KEYS) {
+                if (link.containsKey(key)) {
+                    errors.add("[[link]] $key is not allowed in a phone entry config")
+                }
+            }
         }
 
         // --- inbound: exactly one, loopback, no auth hev cannot do ----------
@@ -180,6 +198,10 @@ object ConfigCheck {
     }
 
     private val ALLOWED_CARRIERS = setOf("tcp", "tls", "ws", "wss", "kcp", "udp")
+
+    private val FORBIDDEN_LINK_KEYS = setOf(
+        "cert_path", "key_path", "acme_domain", "acme_email", "acme_dir", "acme_port"
+    )
 
     private val FORBIDDEN_SECTIONS = setOf("control", "sync", "acme", "xui")
 

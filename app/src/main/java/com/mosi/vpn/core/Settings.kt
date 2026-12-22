@@ -59,12 +59,26 @@ object Prefs {
             .commit()
     }
 
+    /**
+     * Manually pinned route ("carrier|address", see Routes), or null
+     * for automatic (config order + engine failover).
+     */
+    fun routeSelection(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString("route_selection", null)?.takeIf { it.isNotBlank() }
+
+    fun setRouteSelection(ctx: Context, key: String?) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .apply { if (key == null) remove("route_selection") else putString("route_selection", key) }
+            .commit()
+    }
+
     fun splitLabel(ctx: Context): String {
         val s = load(ctx)
         return when (s.splitMode) {
-            Settings.MODE_ONLY -> "Only ${s.splitApps.size} selected app(s)"
-            Settings.MODE_EXCLUDE -> "All apps except ${s.splitApps.size}"
-            else -> "All apps"
+            Settings.MODE_ONLY -> "فقط ${s.splitApps.size} اپ انتخابی"
+            Settings.MODE_EXCLUDE -> "همه اپ‌ها به‌جز ${s.splitApps.size} تا"
+            else -> "همه اپ‌ها"
         }
     }
 }

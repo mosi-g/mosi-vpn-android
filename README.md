@@ -10,13 +10,22 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
      -> tunnel (shabdiz / carriers) -> exit server -> internet
 ```
 
-## What's new in v2 (1.0.0)
+## What's new in 1.1.0
 
-- **Brand-new UI** built on Material 3 principles: one hero element —
-  a big circular connect ring whose colour is the connection state
-  (idle grey, connecting amber, protected green, error red) — with the
-  status line and live ping chip under it, then a server card and a
-  settings card. Dark, phone-first, RTL-safe.
+- **Completely new look**: Persian RTL shell with three tabs
+  (اتصال / راه‌ها / تنظیمات), a floating pill tab bar, an aurora-gradient
+  hero and a glowing animated orb as the connect button (ripples while
+  connecting, breathing teal glow while connected).
+- **Routes (راه‌ها)**: every link in the config is listed by its real
+  carrier name (wss, quicv2, kcp, …) with its address. Each route can
+  be ping-tested manually (or all at once) and pinned by tapping it;
+  the pinned route becomes primary on the next connect while the rest
+  stay as automatic failover. Slots the config does not have say
+  «این راه در کانفیگ موجود نیست». «خودکار» keeps the config order.
+  TCP carriers are timed by TCP connect; UDP carriers get a best-effort
+  datagram probe whose silence is reported honestly as «پاسخ نداد».
+
+## What's new in v2 (1.0.0)
 - **Clean modular code** instead of one 850-line activity:
   - `core/` — settings, prefs, config validation, encrypted config
     vault, IP checks, shared state (pure logic, unit-tested)
@@ -65,10 +74,10 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
 
 ## Build
 
-Push to GitHub and tag `v1.0.0`; CI runs `testReleaseUnitTest` and
+Push to GitHub and tag `v1.1.0`; CI runs `testReleaseUnitTest` and
 `assembleRelease` (Rust `.so`s via cargo-ndk, C library via ndk-build)
 and publishes the APK to Releases. Locally, the Kotlin sources compile
-against Android 35 and the 17 unit tests pass; a full Gradle/APK build
+against Android 35 and the 24 unit tests pass; a full Gradle/APK build
 needs the Android SDK/NDK (CI provides them).
 
 ## License

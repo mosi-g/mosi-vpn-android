@@ -42,22 +42,22 @@ class ServerCard(
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(
-            components.section("SERVER"),
+            components.section("کانفیگ سرور"),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        editButton = components.smallButton("Edit") { setExpanded(!expanded) }
+        editButton = components.smallButton("ویرایش") { setExpanded(!expanded) }
         header.addView(editButton)
         card.addView(header)
 
         serverName = TextView(ctx).apply {
-            text = "No config yet"
+            text = "هنوز کانفیگی نیست"
             textSize = 18f
             typeface = Typeface.MONOSPACE
             setTextColor(MosiTheme.text)
             setPadding(0, ui.dp(3), 0, 0)
         }
         serverMeta = TextView(ctx).apply {
-            text = "Tap Edit to paste the entry config."
+            text = "ویرایش رو بزن و کانفیگ رو بچسبون."
             textSize = 11.5f
             setTextColor(MosiTheme.muted)
             setPadding(0, ui.dp(4), 0, 0)
@@ -71,7 +71,7 @@ class ServerCard(
         }
         configEdit = components.textField(
             initial = "",
-            hintText = "Paste the entry config here",
+            hintText = "کانفیگ رو اینجا بچسبون",
             inputTypeFlags = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
@@ -93,21 +93,21 @@ class ServerCard(
 
         val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(
-            components.smallButton("Import file") { onImport() },
+            components.smallButton("وارد کردن فایل") { onImport() },
             LinearLayout.LayoutParams(0, ui.dp(44), 1f).apply { marginEnd = ui.dp(5) }
         )
         buttons.addView(
-            components.smallButton("Paste") { onPaste() },
+            components.smallButton("چسباندن") { onPaste() },
             LinearLayout.LayoutParams(0, ui.dp(44), 1f).apply {
                 marginStart = ui.dp(5); marginEnd = ui.dp(5)
             }
         )
         buttons.addView(
-            components.smallButton("Delete") { onDelete() },
+            components.smallButton("حذف") { onDelete() },
             LinearLayout.LayoutParams(0, ui.dp(44), 1f).apply { marginStart = ui.dp(5) }
         )
         configContainer.addView(buttons, ui.lp(top = ui.dp(10)))
-        configContainer.addView(components.hint("Must contain a mixed inbound on 127.0.0.1:1080."))
+        configContainer.addView(components.hint("باید inbound از نوع mixed روی 127.0.0.1:1080 داشته باشه. اسکرین‌شات از این صفحه توکن رو نشون می‌ده، حواست باشه."))
         card.addView(configContainer, ui.lp(top = ui.dp(4)))
 
         refreshSummary()
@@ -118,26 +118,26 @@ class ServerCard(
     fun setExpanded(value: Boolean) {
         expanded = value
         configContainer.visibility = if (value) View.VISIBLE else View.GONE
-        editButton.text = if (value) "Done" else "Edit"
+        editButton.text = if (value) "تمام" else "ویرایش"
         if (!value) refreshSummary()
     }
 
     fun refreshSummary() {
         val text = if (::configEdit.isInitialized) configEdit.text.toString() else ""
         if (text.isBlank()) {
-            serverName.text = "No config yet"
-            serverMeta.text = "Tap Edit to paste the entry config."
+            serverName.text = "هنوز کانفیگی نیست"
+            serverMeta.text = "ویرایش رو بزن و کانفیگ رو بچسبون."
             return
         }
         val summary = ConfigCheck.summary(text)
         val address = summary.address
         if (address.isNullOrBlank()) {
-            serverName.text = "Config loaded"
-            serverMeta.text = "Tap Edit to inspect the TOML."
+            serverName.text = "کانفیگ بارگذاری شده"
+            serverMeta.text = "برای دیدن متن کانفیگ ویرایش رو بزن."
             return
         }
         val meta = listOfNotNull(summary.role, summary.carrier).joinToString(" · ")
         serverName.text = address
-        serverMeta.text = meta.ifEmpty { "Mosi tunnel" }
+        serverMeta.text = meta.ifEmpty { "تونل موسی" }
     }
 }
