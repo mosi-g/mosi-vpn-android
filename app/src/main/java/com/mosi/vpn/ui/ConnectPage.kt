@@ -10,16 +10,16 @@ import com.mosi.vpn.core.VpnState
 import com.mosi.vpn.core.L
 
 /**
- * «اتصال» page: a minimal hero panel holding the animated orb, the
- * status line, live ping and the currently chosen route; below it a
- * slim server summary. Nothing else competes with the orb.
+ * Compact «اتصال» card at the top of the single home page (v1.5.0):
+ * a smaller animated orb beside the status line, live ping / chosen
+ * route chips and a one-line server summary, so the routes section
+ * below it fits on the same screen without scrolling.
  */
 class ConnectPage(
     private val ctx: Context,
     private val ui: UiKit,
     private val components: Components,
-    private val onToggle: () -> Unit,
-    private val onOpenRoutes: () -> Unit
+    private val onToggle: () -> Unit
 ) {
     private lateinit var orb: OrbView
     private lateinit var statusText: TextView
@@ -28,13 +28,11 @@ class ConnectPage(
     private lateinit var serverLine: TextView
 
     fun build(): View {
-        val page = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-
         val hero = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = ui.hero(34f)
-            setPadding(ui.dp(20), ui.dp(26), ui.dp(20), ui.dp(24))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ui.hero(26f)
+            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
         }
 
         orb = OrbView(ctx).apply {
@@ -43,46 +41,45 @@ class ConnectPage(
             contentDescription = L.connectButtonDesc
             setOnClickListener { onToggle() }
         }
-        val orbSize = ui.dp(232)
-        hero.addView(
-            orb,
-            LinearLayout.LayoutParams(orbSize, orbSize).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-        )
+        val orbSize = ui.dp(124)
+        hero.addView(orb, LinearLayout.LayoutParams(orbSize, orbSize))
+
+        val side = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginStart = ui.dp(12) }
+        }
 
         statusText = TextView(ctx).apply {
-            textSize = 19f
-            gravity = Gravity.CENTER
+            textSize = 17f
             setTextColor(MosiTheme.text)
             typeface = MosiTheme.bold
         }
-        hero.addView(statusText, ui.lp(top = ui.dp(14)))
+        side.addView(statusText)
 
         val chips = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
         pingChip = components.chip(L.pingDash)
-        routeChip = components.chip(L.routeChip(L.routeAuto)).apply {
-            isClickable = true
-            setOnClickListener { onOpenRoutes() }
-        }
+        routeChip = components.chip(L.routeChip(L.routeAuto))
         chips.addView(pingChip)
-        chips.addView(routeChip, ui.lp(width = ViewGroup.LayoutParams.WRAP_CONTENT, start = ui.dp(8)))
-        hero.addView(chips, ui.lp(top = ui.dp(12)))
-        page.addView(hero)
+        chips.addView(
+            routeChip,
+            ui.lp(width = ViewGroup.LayoutParams.WRAP_CONTENT, start = ui.dp(6))
+        )
+        side.addView(chips, ui.lp(top = ui.dp(8)))
 
-        val server = components.card()
-        server.addView(components.section(L.serverSection))
         serverLine = TextView(ctx).apply {
-            textSize = 14f
+            textSize = 12f
             setTextColor(MosiTheme.muted)
-            setLineSpacing(ui.dp(3).toFloat(), 1f)
+            setLineSpacing(ui.dp(2).toFloat(), 1f)
         }
-        server.addView(serverLine, ui.lp(top = ui.dp(4)))
-        page.addView(server, ui.lp(top = ui.dp(14)))
-        return page
+        side.addView(serverLine, ui.lp(top = ui.dp(8)))
+
+        hero.addView(side)
+        return hero
     }
 
     fun setServerLine(text: String) {

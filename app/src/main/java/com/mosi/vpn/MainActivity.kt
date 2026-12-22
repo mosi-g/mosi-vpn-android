@@ -40,9 +40,10 @@ import kotlin.concurrent.thread
 import com.mosi.vpn.core.L
 
 /**
- * Persian RTL shell with three tabs — اتصال / راه‌ها / تنظیمات — and a
- * floating pill tab bar. All view construction lives in com.mosi.vpn.ui;
- * this activity owns lifecycle, permissions and the actions.
+ * Persian RTL shell with two tabs — اتصال (connect card + routes on
+ * one page, v1.5.0) / تنظیمات — and a floating pill tab bar. All view
+ * construction lives in com.mosi.vpn.ui; this activity owns lifecycle,
+ * permissions and the actions.
  *
  * Screenshots are allowed (no FLAG_SECURE) at the owner's request: the
  * entry config can be visible in the editor, so treat screenshots of
@@ -87,7 +88,7 @@ class MainActivity : Activity() {
             window.decorView.systemUiVisibility =
                 if (MosiTheme.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         }
-        currentTab = savedInstanceState?.getInt(KEY_TAB, 0) ?: 0
+        currentTab = (savedInstanceState?.getInt(KEY_TAB, 0) ?: 0).coerceIn(0, 1)
         ui = UiKit(this)
         val components = Components(this, ui)
 
@@ -95,8 +96,7 @@ class MainActivity : Activity() {
             this, ui, components,
             onToggle = {
                 if (VpnState.connected || VpnState.busy) disconnect() else connect()
-            },
-            onOpenRoutes = { showTab(1) }
+            }
         )
         serverCard = ServerCard(
             this, ui, components,
@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         // currentConfigText() -> serverCard, so the server/settings cards
         // must be built before the routes page. (v1.1.0 crashed on launch
         // because routes were built first, before configEdit existed.)
-        val connectView = connectPage.build()
+        val connectCard = connectPage.build()
         val settingsView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(serverCard.build())
@@ -148,8 +148,14 @@ class MainActivity : Activity() {
                 ui.lp(top = ui.dp(18))
             )
         }
-        val routesView = routesPage.build()
-        pages = listOf(connectView, routesView, settingsView)
+        // One home page: compact connect card on top, routes below,
+        // sized to fit a single screen without scrolling.
+        val homeView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(connectCard)
+            addView(routesPage.build(), ui.lp(top = ui.dp(10)))
+        }
+        pages = listOf(homeView, settingsView)
 
         val content = FrameLayout(this)
         pages.forEachIndexed { index, page ->
@@ -159,7 +165,7 @@ class MainActivity : Activity() {
                 visibility = if (index == currentTab) View.VISIBLE else View.GONE
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(ui.dp(18), ui.dp(14), ui.dp(18), ui.dp(110))
+                    setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(96))
                     addView(page)
                 })
             }
@@ -182,7 +188,7 @@ class MainActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        column.addView(buildHeader(), ui.lp(top = ui.dp(16), start = ui.dp(18), end = ui.dp(18)))
+        column.addView(buildHeader(), ui.lp(top = ui.dp(10), start = ui.dp(16), end = ui.dp(16)))
         column.addView(
             content,
             LinearLayout.LayoutParams(
@@ -201,7 +207,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
         ).apply {
-            marginStart = ui.dp(18); marginEnd = ui.dp(18); bottomMargin = ui.dp(18)
+            marginStart = ui.dp(16); marginEnd = ui.dp(16); bottomMargin = ui.dp(12)
         })
         setContentView(root)
 
@@ -227,7 +233,7 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.ic_launcher_foreground)
             background = ui.hero(16f)
             setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7))
-            layoutParams = LinearLayout.LayoutParams(ui.dp(48), ui.dp(48))
+            layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
         }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -236,13 +242,13 @@ class MainActivity : Activity() {
         }
         titles.addView(TextView(this).apply {
             text = L.appTitle
-            textSize = 23f
+            textSize = 20f
             setTextColor(MosiTheme.text)
             typeface = MosiTheme.bold
         })
         titles.addView(TextView(this).apply {
             text = L.appSubtitle
-            textSize = 12f
+            textSize = 11f
             setTextColor(MosiTheme.muted)
         })
         row.addView(logo)
@@ -257,14 +263,14 @@ class MainActivity : Activity() {
             setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6))
             elevation = ui.dp(10).toFloat()
         }
-        val names = listOf(L.tabConnect, L.tabRoutes, L.tabSettings)
+        val names = listOf(L.tabConnect, L.tabSettings)
         tabLabels = names.mapIndexed { index, name ->
             TextView(this).apply {
                 text = name
                 textSize = 14.5f
                 gravity = Gravity.CENTER
                 typeface = MosiTheme.bold
-                setPadding(0, ui.dp(11), 0, ui.dp(11))
+                setPadding(0, ui.dp(9), 0, ui.dp(9))
                 isClickable = true
                 setOnClickListener { showTab(index) }
                 layoutParams = LinearLayout.LayoutParams(
@@ -303,11 +309,13 @@ class MainActivity : Activity() {
                 wrapper.visibility = View.GONE
             }
         }
-        if (index == 1 && ::routesPage.isInitialized) routesPage.refresh()
-        if (index == 0 && ::connectPage.isInitialized) {
-            refreshServerLine()
-            refreshRouteChip()
-            connectPage.render()
+        if (index == 0) {
+            if (::routesPage.isInitialized) routesPage.refresh()
+            if (::connectPage.isInitialized) {
+                refreshServerLine()
+                refreshRouteChip()
+                connectPage.render()
+            }
         }
     }
 
@@ -335,7 +343,7 @@ class MainActivity : Activity() {
         val summary = ConfigCheck.summary(text)
         val address = summary.address ?: L.configLoaded
         connectPage.setServerLine(
-            "$address\n" + L.routesInConfig(routes.size)
+            L.serverSection + ": " + address + "\n" + L.routesInConfig(routes.size)
         )
     }
 
@@ -357,7 +365,7 @@ class MainActivity : Activity() {
         val text = serverCard.configTextOrEmpty.trim()
         if (text.isEmpty()) {
             toast(L.pasteConfigFirst)
-            showTab(2)
+            showTab(1)
             return
         }
         val configErrors = ConfigCheck.validate(text)

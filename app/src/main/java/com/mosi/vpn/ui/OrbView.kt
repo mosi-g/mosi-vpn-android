@@ -171,7 +171,11 @@ class OrbView(ctx: Context) : View(ctx) {
             State.ERROR -> L.orbRetry
             State.IDLE -> L.orbTapToConnect
         }
+        // Scale text with the orb so the compact one-page layout fits.
+        val sizeDp = min(width, height) / density
+        label.textSize = minOf(19f, sizeDp * 0.125f) * density
+        subLabel.textSize = minOf(11.5f, sizeDp * 0.075f) * density
         canvas.drawText(main, cx, cy + 2f * density, label)
-        canvas.drawText(sub, cx, cy + 22f * density, subLabel)
+        canvas.drawText(sub, cx, cy + sizeDp * 0.16f * density, subLabel)
     }
 }

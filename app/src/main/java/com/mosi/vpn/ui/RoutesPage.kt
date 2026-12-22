@@ -89,7 +89,7 @@ class RoutesPage(
         }
         titles.addView(TextView(ctx).apply {
             text = L.routesTitle
-            textSize = 16f
+            textSize = 15f
             typeface = MosiTheme.bold
             setTextColor(MosiTheme.text)
         })
@@ -102,7 +102,7 @@ class RoutesPage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
-            setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
+            setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4))
         }
         volumeCard.addView(TextView(ctx).apply {
             text = L.testVolume
@@ -118,7 +118,7 @@ class RoutesPage(
             gravity = Gravity.CENTER_VERTICAL
         }
         volumeCard.addView(volumeRow)
-        page.addView(volumeCard, ui.lp(top = ui.dp(8)))
+        page.addView(volumeCard, ui.lp(top = ui.dp(6)))
         paintVolumeChips()
 
         banner = TextView(ctx).apply {
@@ -128,16 +128,15 @@ class RoutesPage(
             background = ui.box(MosiTheme.dangerContainer, 16f, MosiTheme.amber, 1f)
             setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7))
         }
-        page.addView(banner, ui.lp(top = ui.dp(8)))
+        page.addView(banner, ui.lp(top = ui.dp(6)))
 
         list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(list, ui.lp(top = ui.dp(8)))
+        page.addView(list, ui.lp(top = ui.dp(6)))
 
         applyNote = components.hint("")
-        page.addView(applyNote, ui.lp(top = ui.dp(6)))
-        page.addView(
-            components.hint(L.routesHint)
-        )
+        applyNote.textSize = 10.5f
+        page.addView(applyNote, ui.lp(top = ui.dp(2)))
+        page.addView(components.hint(L.routesHint).apply { textSize = 10.5f })
         refresh(animate = false)
         return page
     }
@@ -188,11 +187,11 @@ class RoutesPage(
         }
 
         list.removeAllViews()
-        list.addView(autoRow(), ui.lp(bottom = ui.dp(7)))
+        list.addView(autoRow(), ui.lp(bottom = ui.dp(5)))
         val slots = maxOf(4, routes.size)
         for (i in 0 until slots) {
             val row = if (i < routes.size) routeRow(i, routes[i]) else emptyRow(i)
-            list.addView(row, ui.lp(bottom = ui.dp(7)))
+            list.addView(row, ui.lp(bottom = ui.dp(5)))
             if (animate) {
                 row.alpha = 0f
                 row.translationY = ui.dp(10).toFloat()
@@ -227,7 +226,7 @@ class RoutesPage(
             } else {
                 ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
             }
-            setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
+            setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
         }
         val labels = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -265,7 +264,7 @@ class RoutesPage(
             } else {
                 ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
             }
-            setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
+            setPadding(ui.dp(11), ui.dp(7), ui.dp(11), ui.dp(7))
             isClickable = true
             setOnClickListener {
                 Prefs.setRouteSelection(ctx, route.key)
@@ -345,7 +344,7 @@ class RoutesPage(
                     }
             )
         }
-        card.addView(slotRow, ui.lp(top = ui.dp(7)))
+        card.addView(slotRow, ui.lp(top = ui.dp(5)))
         return card
     }
 
@@ -360,8 +359,8 @@ class RoutesPage(
                 MosiTheme.input, 12f,
                 if (isRunning) MosiTheme.amber else MosiTheme.outline, 1f
             )
-            setPadding(ui.dp(7), ui.dp(6), ui.dp(7), ui.dp(6))
-            minimumHeight = ui.dp(50)
+            setPadding(ui.dp(7), ui.dp(5), ui.dp(7), ui.dp(5))
+            minimumHeight = ui.dp(44)
             isClickable = true
             setOnClickListener { runTests(route, listOf(kind)) }
         }
@@ -435,7 +434,7 @@ class RoutesPage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = ui.box(MosiTheme.input, 16f, MosiTheme.outline, 1f)
-            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7))
             alpha = 0.55f
             isEnabled = false
         }

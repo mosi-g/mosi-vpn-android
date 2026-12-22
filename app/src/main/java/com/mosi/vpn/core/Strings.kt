@@ -17,7 +17,6 @@ object L {
     val appTitle get() = t("موسی VPN", "Mosi VPN")
     val appSubtitle get() = t("تونل رمزنگاری‌شده‌ات، با راه دلخواه خودت", "Your encrypted tunnel, your chosen route")
     val tabConnect get() = t("اتصال", "Connect")
-    val tabRoutes get() = t("راه‌ها", "Routes")
     val tabSettings get() = t("تنظیمات", "Settings")
     val settingsApplyNote get() = t("تنظیمات از اتصال بعدی اعمال می‌شن.", "Settings apply from the next connection.")
 
@@ -32,8 +31,8 @@ object L {
     val noConfigYetLine get() = t("هنوز کانفیگی نیست؛ از تب تنظیمات واردش کن.", "No config yet; add one in the Settings tab.")
     val configLoaded get() = t("کانفیگ بارگذاری شده", "Config loaded")
     fun routesInConfig(n: Int) = t(
-        "$n راه در کانفیگ هست؛ از تب راه‌ها تست و انتخابشون کن.",
-        "$n route(s) in the config; test and pick one in the Routes tab."
+        "$n راه در کانفیگ هست؛ پایین تست و انتخابشون کن.",
+        "$n route(s) in the config; test and pick one below."
     )
 
     // Orb
