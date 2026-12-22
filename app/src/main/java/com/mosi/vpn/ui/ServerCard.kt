@@ -26,8 +26,16 @@ class ServerCard(
     private val onPaste: () -> Unit,
     private val onDelete: () -> Unit
 ) {
-    lateinit var configEdit: EditText
-        private set
+    private lateinit var configEdit: EditText
+
+    /** Config text, or "" before [build] created the editor. Never throws. */
+    val configTextOrEmpty: String
+        get() = if (::configEdit.isInitialized) configEdit.text.toString() else ""
+
+    /** Set editor text if built; a no-op before [build]. Never throws. */
+    fun setConfigText(text: String) {
+        if (::configEdit.isInitialized) configEdit.setText(text)
+    }
     private lateinit var serverName: TextView
     private lateinit var serverMeta: TextView
     private lateinit var configContainer: LinearLayout
@@ -117,13 +125,15 @@ class ServerCard(
 
     fun setExpanded(value: Boolean) {
         expanded = value
+        if (!::configContainer.isInitialized || !::editButton.isInitialized) return
         configContainer.visibility = if (value) View.VISIBLE else View.GONE
         editButton.text = if (value) "تمام" else "ویرایش"
         if (!value) refreshSummary()
     }
 
     fun refreshSummary() {
-        val text = if (::configEdit.isInitialized) configEdit.text.toString() else ""
+        if (!::serverName.isInitialized || !::serverMeta.isInitialized) return
+        val text = configTextOrEmpty
         if (text.isBlank()) {
             serverName.text = "هنوز کانفیگی نیست"
             serverMeta.text = "ویرایش رو بزن و کانفیگ رو بچسبون."

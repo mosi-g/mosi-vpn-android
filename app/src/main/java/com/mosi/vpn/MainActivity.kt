@@ -60,7 +60,7 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
         override fun run() {
-            connectPage.render()
+            if (::connectPage.isInitialized) connectPage.render()
             handler.postDelayed(this, 500)
         }
     }
@@ -90,8 +90,11 @@ class MainActivity : Activity() {
             onSelectionChanged = { refreshRouteChip() }
         )
 
+        // Build order matters: routesPage.build() reads the config via
+        // currentConfigText() -> serverCard, so the server/settings cards
+        // must be built before the routes page. (v1.1.0 crashed on launch
+        // because routes were built first, before configEdit existed.)
         val connectView = connectPage.build()
-        val routesView = routesPage.build()
         val settingsView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(serverCard.build())
@@ -107,6 +110,7 @@ class MainActivity : Activity() {
                 ui.lp(top = ui.dp(18))
             )
         }
+        val routesView = routesPage.build()
         pages = listOf(connectView, routesView, settingsView)
 
         val content = FrameLayout(this)
@@ -235,6 +239,7 @@ class MainActivity : Activity() {
     }
 
     private fun paintTabs() {
+        if (!::tabLabels.isInitialized) return
         tabLabels.forEachIndexed { index, label ->
             if (index == currentTab) {
                 label.background = ui.box(MosiTheme.accent, 999f)
@@ -260,8 +265,8 @@ class MainActivity : Activity() {
                 wrapper.visibility = View.GONE
             }
         }
-        if (index == 1) routesPage.refresh()
-        if (index == 0) {
+        if (index == 1 && ::routesPage.isInitialized) routesPage.refresh()
+        if (index == 0 && ::connectPage.isInitialized) {
             refreshServerLine()
             refreshRouteChip()
             connectPage.render()
@@ -271,11 +276,9 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------- helpers
 
     private fun currentConfigText(): String {
-        val edited = if (::serverCard.isInitialized) {
-            serverCard.configEdit.text.toString()
-        } else {
-            ""
-        }
+        // Safe even before serverCard.build(): configTextOrEmpty is ""
+        // until the editor exists, then we fall back to the vault.
+        val edited = if (::serverCard.isInitialized) serverCard.configTextOrEmpty else ""
         if (edited.isNotBlank()) return edited
         return try {
             ConfigVault.load(this) ?: ""
@@ -299,13 +302,14 @@ class MainActivity : Activity() {
     }
 
     private fun refreshRouteChip() {
+        if (!::connectPage.isInitialized || !::routesPage.isInitialized) return
         connectPage.setRouteLabel(routesPage.selectionLabel())
     }
 
     // ------------------------------------------------------------- actions
 
     private fun connect() {
-        val text = serverCard.configEdit.text.toString().trim()
+        val text = serverCard.configTextOrEmpty.trim()
         if (text.isEmpty()) {
             toast("اول کانفیگ رو بچسبون یا وارد کن")
             showTab(2)
@@ -316,7 +320,7 @@ class MainActivity : Activity() {
             toast(configErrors.first())
             return
         }
-        val dnsInput = settingsCard.dnsField.text.toString().trim()
+        val dnsInput = settingsCard.dnsText.trim()
         val dnsList = IpCheck.parseDnsList(dnsInput)
         if (dnsInput.isNotEmpty() && dnsList.isEmpty()) {
             toast("DNS باید آدرس عددی باشه، با کاما جدا شده")
@@ -372,7 +376,7 @@ class MainActivity : Activity() {
 
     private fun deleteConfig() {
         ConfigVault.clear(this)
-        serverCard.configEdit.setText("")
+        serverCard.setConfigText("")
         serverCard.refreshSummary()
         routesPage.refresh(animate = false)
         refreshServerLine()
@@ -404,7 +408,7 @@ class MainActivity : Activity() {
             toast("محتوای کلیپ‌بورد برای کانفیگ زیادی بزرگه")
             return
         }
-        serverCard.configEdit.setText(text)
+        serverCard.setConfigText(text)
         serverCard.refreshSummary()
         routesPage.refresh(animate = false)
         refreshServerLine()
@@ -529,7 +533,7 @@ class MainActivity : Activity() {
                                 toast("فایل برای کانفیگ زیادی بزرگه")
                                 return@let
                             }
-                            serverCard.configEdit.setText(String(bytes, Charsets.UTF_8))
+                            serverCard.setConfigText(String(bytes, Charsets.UTF_8))
                             serverCard.refreshSummary()
                             routesPage.refresh(animate = false)
                             refreshServerLine()
@@ -547,7 +551,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handler.removeCallbacks(poll)
-        connectPage.render()
+        if (::connectPage.isInitialized) connectPage.render()
         handler.post(poll)
     }
 

@@ -85,15 +85,18 @@ class ConnectPage(
     }
 
     fun setServerLine(text: String) {
-        serverLine.text = text
+        if (::serverLine.isInitialized) serverLine.text = text
     }
 
     fun setRouteLabel(label: String) {
-        routeChip.text = "راه: $label"
+        if (::routeChip.isInitialized) routeChip.text = "راه: $label"
     }
 
     /** Called on the activity's poll tick; cheap updates only. */
     fun render() {
+        if (!::orb.isInitialized || !::statusText.isInitialized ||
+            !::pingChip.isInitialized
+        ) return
         val status = VpnState.status
         val error = status.startsWith("Error")
         orb.setState(

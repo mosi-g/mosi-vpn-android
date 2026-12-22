@@ -10,6 +10,13 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
      -> tunnel (shabdiz / carriers) -> exit server -> internet
 ```
 
+## What's new in 1.1.1
+
+- **Launch-crash fix**: the routes page was built before the server
+  card, so it read the config editor (`configEdit`) before it existed
+  and the app crashed on open. Build order is fixed and every UI
+  accessor is now safe before its view is built.
+
 ## What's new in 1.1.0
 
 - **Completely new look**: Persian RTL shell with three tabs
@@ -74,7 +81,7 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
 
 ## Build
 
-Push to GitHub and tag `v1.1.0`; CI runs `testReleaseUnitTest` and
+Push to GitHub and tag `v1.1.1`; CI runs `testReleaseUnitTest` and
 `assembleRelease` (Rust `.so`s via cargo-ndk, C library via ndk-build)
 and publishes the APK to Releases. Locally, the Kotlin sources compile
 against Android 35 and the 24 unit tests pass; a full Gradle/APK build

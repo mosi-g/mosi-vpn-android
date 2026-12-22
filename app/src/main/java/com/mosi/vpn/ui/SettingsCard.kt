@@ -30,6 +30,10 @@ class SettingsCard(
         private set
     private lateinit var splitLabel: TextView
 
+    /** DNS field text, or "" before [build]. Never throws. */
+    val dnsText: String
+        get() = if (::dnsField.isInitialized) dnsField.text.toString() else ""
+
     fun build(): View {
         val prefs = Prefs.load(ctx)
         val card = components.card()
@@ -101,14 +105,19 @@ class SettingsCard(
     }
 
     fun refreshSplitLabel() {
-        splitLabel.text = Prefs.splitLabel(ctx)
+        if (::splitLabel.isInitialized) splitLabel.text = Prefs.splitLabel(ctx)
     }
 
     /** Merge the visible fields into [current], keeping split settings. */
-    fun readInto(current: Settings): Settings = current.copy(
-        dns = dnsField.text.toString().trim().ifEmpty { Settings.DEFAULT_DNS },
-        mtu = mtuField.text.toString().toIntOrNull() ?: Settings.DEFAULT_MTU,
-        ipv6 = ipv6Switch.isChecked,
-        bypassLan = bypassSwitch?.isChecked ?: false
-    )
+    fun readInto(current: Settings): Settings {
+        if (!::dnsField.isInitialized || !::mtuField.isInitialized ||
+            !::ipv6Switch.isInitialized
+        ) return current
+        return current.copy(
+            dns = dnsField.text.toString().trim().ifEmpty { Settings.DEFAULT_DNS },
+            mtu = mtuField.text.toString().toIntOrNull() ?: Settings.DEFAULT_MTU,
+            ipv6 = ipv6Switch.isChecked,
+            bypassLan = bypassSwitch?.isChecked ?: false
+        )
+    }
 }

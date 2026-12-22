@@ -96,7 +96,9 @@ class RoutesPage(
 
     /** Re-read routes from the current config and redraw the slots. */
     fun refresh(animate: Boolean = true) {
-        if (!::list.isInitialized) return
+        if (!::list.isInitialized || !::banner.isInitialized ||
+            !::applyNote.isInitialized
+        ) return
         routes = Routes.parse(configText())
 
         // A pinned route that vanished from a new config falls back to
@@ -348,6 +350,7 @@ class RoutesPage(
     }
 
     private fun testAll() {
+        if (!::banner.isInitialized) return
         if (routes.isEmpty()) {
             banner.text = "کانفیگی نیست؛ اول کانفیگ رو وارد کن."
             banner.visibility = View.VISIBLE
