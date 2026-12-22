@@ -10,6 +10,14 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
      -> tunnel (shabdiz / carriers) -> exit server -> internet
 ```
 
+## What's new in 1.2.1
+
+- **Compact routes page**: route cards are smaller — four result slots
+  in one row and the full-test button in the card header — so all four
+  routes fit on one screen without scrolling.
+- **Four-route server tutorial** (Persian, below and in
+  [SERVER.fa.md](SERVER.fa.md)): wss + quicv2 + kcp + tcp on one exit.
+
 ## What's new in 1.2.0
 
 - **Four tests per route**, each with its own result slot on the route
@@ -100,11 +108,127 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
 
 ## Build
 
-Push to GitHub and tag `v1.2.0`; CI runs `testReleaseUnitTest` and
+Push to GitHub and tag `v1.2.1`; CI runs `testReleaseUnitTest` and
 `assembleRelease` (Rust `.so`s via cargo-ndk, C library via ndk-build)
 and publishes the APK to Releases. Locally, the Kotlin sources compile
-against Android 35 and the 24 unit tests pass; a full Gradle/APK build
+against Android 35 and the unit tests pass; a full Gradle/APK build
 needs the Android SDK/NDK (CI provides them).
+
+## آموزش ساخت سرور چهارمسیره (فارسی)
+
+با چهار مسیر، اگر فیلتر یکی را ببندد یا کند کند، تونل خودش روی مسیر
+بعدی می‌رود و در اپ هم می‌توانی هر مسیر را جدا تست و دستی انتخاب کنی.
+ترکیب پیشنهادی و تست‌شده:
+
+| مسیر | carrier | پورت |
+|---|---|---|
+| ۱ | `wss` | 443/tcp |
+| ۲ | `quicv2` | 443/udp |
+| ۳ | `kcp` | 7001/udp |
+| ۴ | `tcp` | 8443/tcp |
+
+### ۱) نصب Rakhsh روی سرور
+
+روی سرور لینوکسی خارج از ایران (Ubuntu/Debian) با کاربر دارای sudo:
+
+```bash
+ARCH=$(uname -m)
+case "$ARCH" in
+  x86_64|amd64)  ASSET=rakhsh-x86_64-unknown-linux-musl ;;
+  aarch64|arm64) ASSET=rakhsh-aarch64-unknown-linux-musl ;;
+  *) echo "معماری $ARCH؛ باینری مناسب را از Releases بگیر"; exit 1 ;;
+esac
+sudo curl -fsSL -o /usr/local/bin/rakhsh \
+  "https://github.com/CluvexStudio/rakhsh/releases/latest/download/$ASSET"
+sudo chmod 755 /usr/local/bin/rakhsh
+rakhsh --version
+```
+
+### ۲) ساخت جفت کانفیگ چهارمسیره
+
+`<SERVER_IP>` را با آی‌پی عمومی سرور عوض کن:
+
+```bash
+sudo mkdir -p /etc/rakhsh
+sudo rakhsh init \
+  --tunnel-addr <SERVER_IP>:443 \
+  --carrier wss \
+  --link quicv2 \
+  --link kcp:7001 \
+  --link tcp:8443 \
+  --sni www.cloudflare.com \
+  --direct \
+  --proxy 127.0.0.1:1080 \
+  --lanes 4 \
+  --resume \
+  > /tmp/rakhsh-init.txt
+sudo chmod 600 /tmp/rakhsh-init.txt
+```
+
+- `--carrier wss` مسیر اصلی است و هر `--link` یک مسیر اضافه می‌سازد؛
+  ترتیب مسیرها همان ترتیب ترجیح است.
+- `--direct` لازم است تا گوشی به سرور وصل شود.
+- `--proxy 127.0.0.1:1080` بخش inbound موردنیاز اپ را می‌سازد.
+- `--split-iran` را اضافه نکن؛ روی گوشی کار نمی‌کند.
+
+### ۳) جدا کردن کانفیگ سرور و گوشی
+
+```bash
+sudo awk '/^########## exit/{s=1;next} s' /tmp/rakhsh-init.txt \
+  | sudo tee /etc/rakhsh/exit.toml >/dev/null
+sudo awk '/^########## entry/{s=1;next} /^########## exit/{s=0} s' \
+  /tmp/rakhsh-init.txt | sudo tee /root/mosi-entry.toml >/dev/null
+sudo chmod 600 /etc/rakhsh/exit.toml /root/mosi-entry.toml
+sudo rakhsh check -c /etc/rakhsh/exit.toml
+sudo rakhsh check -c /root/mosi-entry.toml
+```
+
+هر دو باید `config OK` بدهند و خروجی باید هر چهار مسیر را فهرست کند.
+
+### ۴) باز کردن پورت‌ها
+
+هم در فایروال خود سرور و هم در Security Group / فایروال پنل ارائه‌دهنده
+(مثلاً AWS EC2) این چهار پورت را باز کن:
+
+- `443/tcp` برای wss
+- `443/udp` برای quicv2
+- `7001/udp` برای kcp
+- `8443/tcp` برای tcp
+
+```bash
+sudo ufw allow 443/tcp
+sudo ufw allow 443/udp
+sudo ufw allow 7001/udp
+sudo ufw allow 8443/tcp
+```
+
+### ۵) نصب به‌عنوان سرویس
+
+```bash
+sudo rakhsh install -c /etc/rakhsh/exit.toml --name rakhsh
+systemctl status rakhsh --no-pager
+sudo ss -lntup | grep -E ':443|:7001|:8443'
+```
+
+باید هر چهار مسیر در حالت گوش‌دادن دیده شوند.
+
+### ۶) وارد کردن کانفیگ در اپ و تست مسیرها
+
+محتوای `/root/mosi-entry.toml` را در Mosi VPN وارد کن (چسباندن یا
+import فایل)، بعد در تب **راه‌ها** هر چهار مسیر با اسم واقعی‌شان
+(wss، quicv2، kcp، tcp) دیده می‌شوند. با «تست کامل» هر مسیر، تست TCP،
+تأخیر واقعی، دانلود و آپلود همان مسیر انجام می‌شود؛ بهترین مسیر را
+با زدن روی کارتش دستی انتخاب کن یا روی «خودکار» بگذار تا تونل خودش
+بین مسیرها جابه‌جا شود.
+
+کانفیگ گوشی شامل کلید و توکن است؛ آن را جایی منتشر نکن و بعد از انتقال،
+نسخهٔ موقت روی سرور را پاک کن:
+
+```bash
+sudo shred -u /root/mosi-entry.toml /tmp/rakhsh-init.txt
+```
+
+راهنمای کامل‌تر سرور: [SERVER.fa.md](SERVER.fa.md)
 
 ## License
 

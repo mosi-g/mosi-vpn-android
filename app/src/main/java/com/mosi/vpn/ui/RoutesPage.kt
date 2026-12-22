@@ -88,14 +88,9 @@ class RoutesPage(
         }
         titles.addView(TextView(ctx).apply {
             text = "راه‌های رسیدن به سرور"
-            textSize = 19f
+            textSize = 16f
             typeface = MosiTheme.bold
             setTextColor(MosiTheme.text)
-        })
-        titles.addView(TextView(ctx).apply {
-            text = "هر راه رو تست کن و بهترینش رو دستی انتخاب کن"
-            textSize = 12f
-            setTextColor(MosiTheme.muted)
         })
         header.addView(titles)
         header.addView(components.accentButton("تست کامل همه") { testAllFull() })
@@ -105,12 +100,12 @@ class RoutesPage(
         val volumeCard = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ui.box(MosiTheme.surface, 22f, MosiTheme.outline, 1f)
-            setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
+            background = ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
+            setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
         }
         volumeCard.addView(TextView(ctx).apply {
-            text = "حجم تست دانلود و آپلود:"
-            textSize = 13f
+            text = "حجم تست:"
+            textSize = 12f
             typeface = MosiTheme.medium
             setTextColor(MosiTheme.text)
             layoutParams = LinearLayout.LayoutParams(
@@ -122,7 +117,7 @@ class RoutesPage(
             gravity = Gravity.CENTER_VERTICAL
         }
         volumeCard.addView(volumeRow)
-        page.addView(volumeCard, ui.lp(top = ui.dp(12)))
+        page.addView(volumeCard, ui.lp(top = ui.dp(8)))
         paintVolumeChips()
 
         banner = TextView(ctx).apply {
@@ -130,23 +125,20 @@ class RoutesPage(
             textSize = 12.5f
             setTextColor(MosiTheme.amber)
             background = ui.box(MosiTheme.dangerContainer, 16f, MosiTheme.amber, 1f)
-            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
+            setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7))
         }
-        page.addView(banner, ui.lp(top = ui.dp(12)))
+        page.addView(banner, ui.lp(top = ui.dp(8)))
 
         list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(list, ui.lp(top = ui.dp(12)))
+        page.addView(list, ui.lp(top = ui.dp(8)))
 
         applyNote = components.hint("")
-        page.addView(applyNote, ui.lp(top = ui.dp(12)))
+        page.addView(applyNote, ui.lp(top = ui.dp(6)))
         page.addView(
             components.hint(
-                "روی هر جای نتیجه بزن تا همون تست انجام بشه؛ «تست کامل» هر چهار تا رو " +
-                    "به‌ترتیب انجام می‌ده. تست TCP مستقیم و بدون تونله (راه‌های UDP تست TCP ندارن). " +
-                    "تأخیر واقعی، دانلود و آپلود از داخل تونل و فقط با همون راه انجام می‌شن؛ " +
-                    "اگه VPN قطع باشه موتور موقتاً فقط برای تست روشن می‌شه. دانلود و آپلود با " +
-                    "سرور تست Cloudflare سنجیده می‌شن و تقریبی‌ان. تست کامل هر راه حدود دو برابر " +
-                    "حجم انتخابی اینترنت مصرف می‌کنه."
+                "روی هر خانه بزن تا همون تست انجام بشه. تست TCP بدون تونله؛ " +
+                    "بقیه از داخل تونل و فقط با همون راهن. سرعت با Cloudflare سنجیده می‌شه و تقریبیه؛ " +
+                    "تست کامل هر راه حدود دو برابر حجم انتخابی مصرف می‌کنه."
             )
         )
         refresh(animate = false)
@@ -170,7 +162,7 @@ class RoutesPage(
             volumeRow.addView(
                 chip,
                 LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(38)
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(30)
                 ).apply { marginStart = ui.dp(6) }
             )
         }
@@ -199,17 +191,17 @@ class RoutesPage(
         }
 
         list.removeAllViews()
-        list.addView(autoRow(), ui.lp(bottom = ui.dp(10)))
+        list.addView(autoRow(), ui.lp(bottom = ui.dp(7)))
         val slots = maxOf(4, routes.size)
         for (i in 0 until slots) {
             val row = if (i < routes.size) routeRow(i, routes[i]) else emptyRow(i)
-            list.addView(row, ui.lp(bottom = ui.dp(10)))
+            list.addView(row, ui.lp(bottom = ui.dp(7)))
             if (animate) {
                 row.alpha = 0f
-                row.translationY = ui.dp(18).toFloat()
+                row.translationY = ui.dp(10).toFloat()
                 row.animate().alpha(1f).translationY(0f)
-                    .setStartDelay((i * 70).toLong())
-                    .setDuration(320)
+                    .setStartDelay((i * 50).toLong())
+                    .setDuration(260)
                     .start()
             }
         }
@@ -235,25 +227,26 @@ class RoutesPage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = if (selected) {
-                ui.box(MosiTheme.accentContainer, 22f, MosiTheme.teal, 1.5f)
+                ui.box(MosiTheme.accentContainer, 16f, MosiTheme.teal, 1.5f)
             } else {
-                ui.box(MosiTheme.surface, 22f, MosiTheme.outline, 1f)
+                ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
             }
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+            setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
         }
         val labels = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         labels.addView(TextView(ctx).apply {
             text = "خودکار"
-            textSize = 16f
+            textSize = 14f
             typeface = MosiTheme.bold
             setTextColor(MosiTheme.text)
         })
         labels.addView(TextView(ctx).apply {
-            text = "ترتیب خود کانفیگ و جابه‌جایی خودکار بین راه‌ها"
-            textSize = 11.5f
+            text = "  ·  ترتیب کانفیگ و جابه‌جایی خودکار"
+            textSize = 11f
             setTextColor(MosiTheme.muted)
         })
         row.addView(labels)
@@ -272,11 +265,11 @@ class RoutesPage(
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = if (selected) {
-                ui.box(MosiTheme.accentContainer, 22f, MosiTheme.teal, 1.5f)
+                ui.box(MosiTheme.accentContainer, 16f, MosiTheme.teal, 1.5f)
             } else {
-                ui.box(MosiTheme.surface, 22f, MosiTheme.outline, 1f)
+                ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
             }
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+            setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
             isClickable = true
             setOnClickListener {
                 Prefs.setRouteSelection(ctx, route.key)
@@ -299,61 +292,64 @@ class RoutesPage(
         }
         titleRow.addView(TextView(ctx).apply {
             text = route.carrier
-            textSize = 17f
+            textSize = 15f
             typeface = MosiTheme.bold
             setTextColor(if (selected) MosiTheme.teal else MosiTheme.text)
         })
         titleRow.addView(TextView(ctx).apply {
             text = when (route.source) {
-                Routes.Source.PRIMARY -> "  ·  راه اصلی کانفیگ"
-                Routes.Source.BACKUP -> "  ·  آدرس جایگزین"
+                Routes.Source.PRIMARY -> "  ·  اصلی"
+                Routes.Source.BACKUP -> "  ·  جایگزین"
                 Routes.Source.LINK -> "  ·  راه ${index + 1}"
             }
-            textSize = 11.5f
+            textSize = 10.5f
             setTextColor(MosiTheme.muted)
         })
-        labels.addView(titleRow)
-        labels.addView(TextView(ctx).apply {
-            text = route.address
-            textSize = 12.5f
+        titleRow.addView(TextView(ctx).apply {
+            text = "  " + route.address
+            textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(MosiTheme.muted)
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.START
+            maxLines = 1
         })
+        labels.addView(titleRow)
         header.addView(labels)
         header.addView(checkMark(selected))
-        card.addView(header)
-
-        // Four result slots, 2x2: TCP / real latency, download / upload.
-        val kinds = RouteTests.Kind.values().toList()
-        for (r in 0 until 2) {
-            val slotRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            for (c in 0 until 2) {
-                val kind = kinds[r * 2 + c]
-                slotRow.addView(
-                    resultSlot(route, kind),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                        .apply {
-                            if (c == 0) marginEnd = ui.dp(5) else marginStart = ui.dp(5)
-                        }
-                )
-            }
-            card.addView(slotRow, ui.lp(top = ui.dp(8)))
-        }
-
+        // Compact full-test button in the header instead of a tall
+        // full-width button under the slots.
         val fullButton = components.accentButton("تست کامل") {
-            runTests(route, kinds)
+            runTests(route, RouteTests.Kind.values().toList())
         }
-        fullButton.isEnabled = kinds.none { (route.key to it) in running }
-        card.addView(
+        fullButton.textSize = 12f
+        fullButton.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5))
+        fullButton.isEnabled =
+            RouteTests.Kind.values().none { (route.key to it) in running }
+        header.addView(
             fullButton,
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(44)
-            ).apply { topMargin = ui.dp(10) }
+                ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(32)
+            ).apply { marginStart = ui.dp(6) }
         )
+        card.addView(header)
+
+        // Four result slots in one compact row so all four routes
+        // fit on a single screen: TCP / latency / download / upload.
+        val slotRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        RouteTests.Kind.values().forEachIndexed { i, kind ->
+            slotRow.addView(
+                resultSlot(route, kind),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply {
+                        if (i > 0) marginStart = ui.dp(4)
+                        if (i < 3) marginEnd = ui.dp(4)
+                    }
+            )
+        }
+        card.addView(slotRow, ui.lp(top = ui.dp(7)))
         return card
     }
 
@@ -365,17 +361,17 @@ class RoutesPage(
         val slot = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = ui.box(
-                MosiTheme.input, 16f,
+                MosiTheme.input, 12f,
                 if (isRunning) MosiTheme.amber else MosiTheme.outline, 1f
             )
-            setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
-            minimumHeight = ui.dp(66)
+            setPadding(ui.dp(7), ui.dp(6), ui.dp(7), ui.dp(6))
+            minimumHeight = ui.dp(50)
             isClickable = true
             setOnClickListener { runTests(route, listOf(kind)) }
         }
         slot.addView(TextView(ctx).apply {
             text = kind.labelFa
-            textSize = 11.5f
+            textSize = 10.5f
             typeface = MosiTheme.medium
             setTextColor(MosiTheme.muted)
         })
@@ -383,16 +379,16 @@ class RoutesPage(
             val valueRow = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, ui.dp(4), 0, 0)
+                setPadding(0, ui.dp(2), 0, 0)
             }
             valueRow.addView(ProgressBar(ctx).apply {
                 isIndeterminate = true
-                layoutParams = LinearLayout.LayoutParams(ui.dp(16), ui.dp(16))
+                layoutParams = LinearLayout.LayoutParams(ui.dp(13), ui.dp(13))
             })
             val pct = progress[slotKey]
             valueRow.addView(TextView(ctx).apply {
-                text = if (pct != null) "  $pct٪" else "  در حال تست…"
-                textSize = 12.5f
+                text = if (pct != null) "  $pct٪" else "  …"
+                textSize = 11.5f
                 setTextColor(MosiTheme.amber)
             })
             slot.addView(valueRow)
@@ -406,10 +402,11 @@ class RoutesPage(
         } else {
             slot.addView(TextView(ctx).apply {
                 text = resultText(result)
-                textSize = 13f
+                textSize = 11.5f
+                maxLines = 2
                 typeface = MosiTheme.bold
                 setTextColor(resultColor(result))
-                setPadding(0, ui.dp(3), 0, 0)
+                setPadding(0, ui.dp(2), 0, 0)
             })
         }
         return slot
@@ -422,8 +419,8 @@ class RoutesPage(
         is RouteTests.Result.Speed -> {
             val mb = result.bytes / (1024.0 * 1024.0)
             val seconds = result.elapsedMs / 1000.0
-            RouteTests.formatMbps(result.mbps) + "\n" +
-                String.format(Locale.US, "%.0f MB · %.1f s", mb, seconds)
+            RouteTests.formatMbps(result.mbps) + " · " +
+                String.format(Locale.US, "%.0fMB/%.1fs", mb, seconds)
         }
         is RouteTests.Result.NotApplicable -> result.message
         is RouteTests.Result.Failed -> result.message
@@ -441,8 +438,8 @@ class RoutesPage(
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ui.box(MosiTheme.input, 22f, MosiTheme.outline, 1f)
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+            background = ui.box(MosiTheme.input, 16f, MosiTheme.outline, 1f)
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
             alpha = 0.55f
             isEnabled = false
         }
@@ -452,13 +449,13 @@ class RoutesPage(
         }
         labels.addView(TextView(ctx).apply {
             text = "راه ${index + 1}"
-            textSize = 15f
+            textSize = 13f
             typeface = MosiTheme.medium
             setTextColor(MosiTheme.muted)
         })
         labels.addView(TextView(ctx).apply {
             text = "این راه در کانفیگ موجود نیست"
-            textSize = 12f
+            textSize = 11f
             setTextColor(MosiTheme.muted)
         })
         row.addView(labels)
@@ -472,11 +469,11 @@ class RoutesPage(
 
     private fun checkMark(selected: Boolean): TextView = TextView(ctx).apply {
         text = if (selected) "✓" else ""
-        textSize = 18f
+        textSize = 15f
         typeface = MosiTheme.bold
         setTextColor(MosiTheme.teal)
         gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(ui.dp(26), ViewGroup.LayoutParams.WRAP_CONTENT)
+        layoutParams = LinearLayout.LayoutParams(ui.dp(20), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     // ------------------------------------------------------------- tests
