@@ -1,5 +1,6 @@
 package com.mosi.vpn.ui
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Typeface
 import android.os.Handler
@@ -7,40 +8,72 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import com.mosi.vpn.core.Prefs
 import com.mosi.vpn.core.Routes
 import com.mosi.vpn.core.VpnState
-import com.mosi.vpn.tunnel.RoutePing
+import com.mosi.vpn.tunnel.RouteTests
+import com.mosi.vpn.tunnel.TestEngine
+import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
  * «راه‌ها» page: the routes (links/carriers) in the config, each with
- * its real carrier name, a manual ping test and tap-to-pin selection.
- * Always shows at least four slots; a slot the config does not have
- * says «این راه در کانفیگ موجود نیست» and is disabled.
+ * its real carrier name, tap-to-pin selection, and four test slots:
+ * TCP connect, real latency through the tunnel, download and upload
+ * (volume selectable, minimum 2 MB). «تست کامل» runs all four in
+ * sequence; tapping a slot runs just that test. Always shows at
+ * least four route slots; a slot the config does not have says
+ * «این راه در کانفیگ موجود نیست» and is disabled.
+ *
+ * Tunnel tests (latency/download/upload) need the engine. While the
+ * VPN is disconnected the engine runs temporarily, engine-only, with
+ * the tested route isolated as the only link (see TestEngine). While
+ * connected, only the effective primary route can be tunnel-tested,
+ * through the live connection; other routes ask the user to
+ * disconnect first — the active VPN is never dropped silently.
  *
  * Selection is persisted and applied on the next connect (the runtime
  * config promotes the pinned route to primary, keeping the others as
- * failover links). «خودکار» keeps the config's own order.
+ * failover links). «خودکار» keeps the config's own order. Results are
+ * kept in memory, so they survive tab switches.
  */
 class RoutesPage(
     private val ctx: Context,
     private val ui: UiKit,
     private val components: Components,
     private val configText: () -> String,
-    private val onSelectionChanged: () -> Unit
+    private val onSelectionChanged: () -> Unit,
+    private val onRequestDisconnect: () -> Unit
 ) {
     private lateinit var list: LinearLayout
     private lateinit var banner: TextView
     private lateinit var applyNote: TextView
+    private lateinit var volumeRow: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
-    private val results = mutableMapOf<String, RoutePing.Result>()
-    private val testing = mutableSetOf<String>()
+
+    /** route key -> kind -> last result. */
+    private val results =
+        mutableMapOf<String, MutableMap<RouteTests.Kind, RouteTests.Result>>()
+
+    /** (route key, kind) pairs queued or running right now. */
+    private val running = mutableSetOf<Pair<String, RouteTests.Kind>>()
+
+    /** Download/upload progress percent per running slot. */
+    private val progress = mutableMapOf<Pair<String, RouteTests.Kind>, Int>()
+
     private var routes: List<Routes.Route> = emptyList()
+
+    /** Tunnel tests serialise: one engine, one test session at a time. */
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "mosi-route-tests").apply { isDaemon = true }
+    }
+
+    /** True while any test is queued/running (VPN start must wait). */
+    fun isTesting(): Boolean = running.isNotEmpty()
 
     fun build(): View {
         val page = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -65,8 +98,32 @@ class RoutesPage(
             setTextColor(MosiTheme.muted)
         })
         header.addView(titles)
-        header.addView(components.accentButton("تست همه") { testAll() })
+        header.addView(components.accentButton("تست کامل همه") { testAllFull() })
         page.addView(header)
+
+        // Download/upload volume selector (2 MB floor).
+        val volumeCard = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ui.box(MosiTheme.surface, 22f, MosiTheme.outline, 1f)
+            setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
+        }
+        volumeCard.addView(TextView(ctx).apply {
+            text = "حجم تست دانلود و آپلود:"
+            textSize = 13f
+            typeface = MosiTheme.medium
+            setTextColor(MosiTheme.text)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        })
+        volumeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        volumeCard.addView(volumeRow)
+        page.addView(volumeCard, ui.lp(top = ui.dp(12)))
+        paintVolumeChips()
 
         banner = TextView(ctx).apply {
             visibility = View.GONE
@@ -84,14 +141,39 @@ class RoutesPage(
         page.addView(applyNote, ui.lp(top = ui.dp(12)))
         page.addView(
             components.hint(
-                "تست پینگ برای راه‌های TCP زمان باز شدن اتصال رو می‌سنجه. " +
-                    "برای راه‌های UDP مثل quicv2 و kcp یه بسته آزمایشی فرستاده می‌شه؛ " +
-                    "اگه جوابی نیاد «پاسخ نداد» می‌نویسه، که لزوماً یعنی راه خراب نیست، " +
-                    "شاید سرور به بسته ناشناس جواب نمی‌ده."
+                "روی هر جای نتیجه بزن تا همون تست انجام بشه؛ «تست کامل» هر چهار تا رو " +
+                    "به‌ترتیب انجام می‌ده. تست TCP مستقیم و بدون تونله (راه‌های UDP تست TCP ندارن). " +
+                    "تأخیر واقعی، دانلود و آپلود از داخل تونل و فقط با همون راه انجام می‌شن؛ " +
+                    "اگه VPN قطع باشه موتور موقتاً فقط برای تست روشن می‌شه. دانلود و آپلود با " +
+                    "سرور تست Cloudflare سنجیده می‌شن و تقریبی‌ان. تست کامل هر راه حدود دو برابر " +
+                    "حجم انتخابی اینترنت مصرف می‌کنه."
             )
         )
         refresh(animate = false)
         return page
+    }
+
+    private fun paintVolumeChips() {
+        if (!::volumeRow.isInitialized) return
+        volumeRow.removeAllViews()
+        val selected = Prefs.testVolumeMb(ctx)
+        for (mb in RouteTests.VOLUMES_MB) {
+            val chip = components.smallButton("$mb MB") {
+                Prefs.setTestVolumeMb(ctx, mb)
+                paintVolumeChips()
+            }
+            if (mb == selected) {
+                chip.background = ui.box(MosiTheme.accent, 999f)
+                chip.setTextColor(MosiTheme.accentInk)
+                chip.typeface = MosiTheme.bold
+            }
+            volumeRow.addView(
+                chip,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(38)
+                ).apply { marginStart = ui.dp(6) }
+            )
+        }
     }
 
     /** Re-read routes from the current config and redraw the slots. */
@@ -132,7 +214,8 @@ class RoutesPage(
             }
         }
         applyNote.text = if (VpnState.connected || VpnState.busy) {
-            "انتخاب راه در اتصال بعدی اعمال می‌شه؛ برای اعمال فوری یک بار قطع و وصل کن."
+            "VPN وصله: تست تأخیر/دانلود/آپلود فقط برای راه اصلی فعلی و روی همین اتصال " +
+                "انجام می‌شه؛ برای بقیه راه‌ها اول قطع کن. انتخاب راه هم در اتصال بعدی اعمال می‌شه."
         } else {
             "انتخاب راه از اتصال بعدی اعمال می‌شه و بقیه راه‌ها برای جابه‌جایی خودکار می‌مونن."
         }
@@ -148,7 +231,16 @@ class RoutesPage(
 
     private fun autoRow(): View {
         val selected = Prefs.routeSelection(ctx) == null
-        val row = rowShell(selected)
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = if (selected) {
+                ui.box(MosiTheme.accentContainer, 22f, MosiTheme.teal, 1.5f)
+            } else {
+                ui.box(MosiTheme.surface, 22f, MosiTheme.outline, 1f)
+            }
+            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+        }
         val labels = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -177,7 +269,26 @@ class RoutesPage(
 
     private fun routeRow(index: Int, route: Routes.Route): View {
         val selected = Prefs.routeSelection(ctx) == route.key
-        val row = rowShell(selected)
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = if (selected) {
+                ui.box(MosiTheme.accentContainer, 22f, MosiTheme.teal, 1.5f)
+            } else {
+                ui.box(MosiTheme.surface, 22f, MosiTheme.outline, 1f)
+            }
+            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+            isClickable = true
+            setOnClickListener {
+                Prefs.setRouteSelection(ctx, route.key)
+                onSelectionChanged()
+                refresh(animate = false)
+            }
+        }
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val labels = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -210,28 +321,120 @@ class RoutesPage(
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.START
         })
-        row.addView(labels)
+        header.addView(labels)
+        header.addView(checkMark(selected))
+        card.addView(header)
 
-        val resultChip = resultChip(route)
-        row.addView(resultChip)
-
-        val testButton = components.smallButton("تست پینگ") { test(route) }
-        testButton.isEnabled = route.key !in testing
-        row.addView(
-            testButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(40)
-            ).apply { marginStart = ui.dp(8) }
-        )
-        row.addView(checkMark(selected))
-
-        row.isClickable = true
-        row.setOnClickListener {
-            Prefs.setRouteSelection(ctx, route.key)
-            onSelectionChanged()
-            refresh(animate = false)
+        // Four result slots, 2x2: TCP / real latency, download / upload.
+        val kinds = RouteTests.Kind.values().toList()
+        for (r in 0 until 2) {
+            val slotRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            for (c in 0 until 2) {
+                val kind = kinds[r * 2 + c]
+                slotRow.addView(
+                    resultSlot(route, kind),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply {
+                            if (c == 0) marginEnd = ui.dp(5) else marginStart = ui.dp(5)
+                        }
+                )
+            }
+            card.addView(slotRow, ui.lp(top = ui.dp(8)))
         }
-        return row
+
+        val fullButton = components.accentButton("تست کامل") {
+            runTests(route, kinds)
+        }
+        fullButton.isEnabled = kinds.none { (route.key to it) in running }
+        card.addView(
+            fullButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(44)
+            ).apply { topMargin = ui.dp(10) }
+        )
+        return card
+    }
+
+    /** One tappable result slot for a single test kind. */
+    private fun resultSlot(route: Routes.Route, kind: RouteTests.Kind): View {
+        val slotKey = route.key to kind
+        val isRunning = slotKey in running
+        val result = results[route.key]?.get(kind)
+        val slot = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ui.box(
+                MosiTheme.input, 16f,
+                if (isRunning) MosiTheme.amber else MosiTheme.outline, 1f
+            )
+            setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
+            minimumHeight = ui.dp(66)
+            isClickable = true
+            setOnClickListener { runTests(route, listOf(kind)) }
+        }
+        slot.addView(TextView(ctx).apply {
+            text = kind.labelFa
+            textSize = 11.5f
+            typeface = MosiTheme.medium
+            setTextColor(MosiTheme.muted)
+        })
+        if (isRunning) {
+            val valueRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, ui.dp(4), 0, 0)
+            }
+            valueRow.addView(ProgressBar(ctx).apply {
+                isIndeterminate = true
+                layoutParams = LinearLayout.LayoutParams(ui.dp(16), ui.dp(16))
+            })
+            val pct = progress[slotKey]
+            valueRow.addView(TextView(ctx).apply {
+                text = if (pct != null) "  $pct٪" else "  در حال تست…"
+                textSize = 12.5f
+                setTextColor(MosiTheme.amber)
+            })
+            slot.addView(valueRow)
+            // Soft pulse while the test is out.
+            slot.animate().alpha(0.65f).setDuration(500)
+                .withEndAction {
+                    if (slotKey in running) {
+                        slot.animate().alpha(1f).setDuration(500).start()
+                    }
+                }.start()
+        } else {
+            slot.addView(TextView(ctx).apply {
+                text = resultText(result)
+                textSize = 13f
+                typeface = MosiTheme.bold
+                setTextColor(resultColor(result))
+                setPadding(0, ui.dp(3), 0, 0)
+            })
+        }
+        return slot
+    }
+
+    private fun resultText(result: RouteTests.Result?): String = when (result) {
+        null -> "تست نشده"
+        is RouteTests.Result.Ms ->
+            if (result.approximate) "≈ ${result.ms} ms" else "${result.ms} ms"
+        is RouteTests.Result.Speed -> {
+            val mb = result.bytes / (1024.0 * 1024.0)
+            val seconds = result.elapsedMs / 1000.0
+            RouteTests.formatMbps(result.mbps) + "\n" +
+                String.format(Locale.US, "%.0f MB · %.1f s", mb, seconds)
+        }
+        is RouteTests.Result.NotApplicable -> result.message
+        is RouteTests.Result.Failed -> result.message
+    }
+
+    private fun resultColor(result: RouteTests.Result?): Int = when (result) {
+        null, is RouteTests.Result.NotApplicable -> MosiTheme.muted
+        is RouteTests.Result.Ms ->
+            if (result.ms < 150) MosiTheme.teal else MosiTheme.amber
+        is RouteTests.Result.Speed -> MosiTheme.teal
+        is RouteTests.Result.Failed -> MosiTheme.danger
     }
 
     private fun emptyRow(index: Int): View {
@@ -267,18 +470,6 @@ class RoutesPage(
         return row
     }
 
-    private fun rowShell(selected: Boolean): LinearLayout =
-        LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = if (selected) {
-                ui.box(MosiTheme.accentContainer, 22f, MosiTheme.teal, 1.5f)
-            } else {
-                ui.box(MosiTheme.surface, 22f, MosiTheme.outline, 1f)
-            }
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
-        }
-
     private fun checkMark(selected: Boolean): TextView = TextView(ctx).apply {
         text = if (selected) "✓" else ""
         textSize = 18f
@@ -288,74 +479,222 @@ class RoutesPage(
         layoutParams = LinearLayout.LayoutParams(ui.dp(26), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
-    private fun resultChip(route: Routes.Route): View {
-        if (route.key in testing) {
-            val holder = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = ui.box(MosiTheme.input, 999f, MosiTheme.amber, 1f)
-                setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5))
-            }
-            holder.addView(ProgressBar(ctx).apply {
-                isIndeterminate = true
-                layoutParams = LinearLayout.LayoutParams(ui.dp(16), ui.dp(16))
-            })
-            holder.addView(TextView(ctx).apply {
-                text = " در حال تست…"
-                textSize = 12f
-                setTextColor(MosiTheme.amber)
-            })
-            // Soft shimmer while the probe is out.
-            holder.animate().alpha(0.55f).setDuration(450)
-                .withEndAction {
-                    if (route.key in testing) {
-                        holder.animate().alpha(1f).setDuration(450).start()
-                    }
-                }.start()
-            return holder
-        }
-        val chip = components.chip(
-            when (val result = results[route.key]) {
-                is RoutePing.Result.Ms ->
-                    if (result.approximate) "≈ ${result.ms} ms" else "${result.ms} ms"
-                is RoutePing.Result.NoReply -> "پاسخ نداد"
-                is RoutePing.Result.Failed -> result.message
-                null -> "تست نشده"
-            }
-        )
-        when (val result = results[route.key]) {
-            is RoutePing.Result.Ms -> chip.setTextColor(
-                if (result.ms < 150) MosiTheme.teal else MosiTheme.amber
-            )
-            is RoutePing.Result.NoReply, is RoutePing.Result.Failed ->
-                chip.setTextColor(MosiTheme.danger)
-            null -> Unit
-        }
-        return chip
-    }
+    // ------------------------------------------------------------- tests
 
-    // ------------------------------------------------------------- ping
-
-    private fun test(route: Routes.Route) {
-        if (!testing.add(route.key)) return
-        refresh(animate = false)
-        thread(name = "mosi-route-ping") {
-            val result = RoutePing.measure(route)
-            handler.post {
-                testing.remove(route.key)
-                results[route.key] = result
-                refresh(animate = false)
-            }
-        }
-    }
-
-    private fun testAll() {
+    private fun testAllFull() {
         if (!::banner.isInitialized) return
         if (routes.isEmpty()) {
             banner.text = "کانفیگی نیست؛ اول کانفیگ رو وارد کن."
             banner.visibility = View.VISIBLE
             return
         }
-        routes.forEach { test(it) }
+        // Sequential via the single-thread executor; no dialog spam
+        // while connected (non-primary routes get an honest note in
+        // their tunnel slots instead).
+        routes.forEach { runTests(it, RouteTests.Kind.values().toList(), fromTestAll = true) }
+    }
+
+    private fun runTests(
+        route: Routes.Route,
+        kinds: List<RouteTests.Kind>,
+        fromTestAll: Boolean = false
+    ) {
+        val pending = kinds.filter { (route.key to it) !in running }
+        if (pending.isEmpty()) return
+        val tunnelKinds = pending.filter { it != RouteTests.Kind.TCP }
+
+        if (tunnelKinds.isEmpty()) {
+            runTcp(route)
+            return
+        }
+        when {
+            VpnState.busy -> {
+                if (RouteTests.Kind.TCP in pending) runTcp(route)
+                setResults(
+                    route, tunnelKinds,
+                    RouteTests.Result.Failed("VPN در حال وصله؛ صبر کن و دوباره تست کن")
+                )
+            }
+            VpnState.connected -> {
+                val livePort = VpnState.socksPort
+                if (route.key == effectivePrimaryKey() && livePort != 0) {
+                    queueTests(route, pending, liveSocksPort = livePort)
+                } else if (fromTestAll) {
+                    if (RouteTests.Kind.TCP in pending) runTcp(route)
+                    setResults(
+                        route, tunnelKinds,
+                        RouteTests.Result.Failed("برای تست این راه اول VPN رو قطع کن")
+                    )
+                } else {
+                    showConnectedDialog(route, pending)
+                }
+            }
+            else -> queueTests(route, pending, liveSocksPort = null)
+        }
+    }
+
+    /** The route the live connection was started with. */
+    private fun effectivePrimaryKey(): String? {
+        val selection = Prefs.routeSelection(ctx)
+        if (selection != null && routes.any { it.key == selection }) return selection
+        return routes.firstOrNull()?.key
+    }
+
+    private fun showConnectedDialog(route: Routes.Route, kinds: List<RouteTests.Kind>) {
+        AlertDialog.Builder(ctx)
+            .setTitle("VPN وصله")
+            .setMessage(
+                "اتصال فعلی رو خودم قطع نمی‌کنم. برای تست تأخیر، دانلود و آپلود راه " +
+                    "${route.carrier} اول VPN رو قطع کن، بعد تست رو بزن. " +
+                    "تست TCP رو همین حالا هم می‌تونم انجام بدم."
+            )
+            .setPositiveButton("قطع کن") { _, _ ->
+                onRequestDisconnect()
+                if (::banner.isInitialized) {
+                    banner.text = "VPN قطع شد؛ حالا تست رو دوباره بزن."
+                    banner.visibility = View.VISIBLE
+                }
+            }
+            .setNeutralButton("فقط تست TCP") { _, _ ->
+                if (RouteTests.Kind.TCP in kinds ||
+                    (route.key to RouteTests.Kind.TCP) !in running
+                ) {
+                    runTcp(route)
+                }
+            }
+            .setNegativeButton("لغو", null)
+            .show()
+    }
+
+    private fun runTcp(route: Routes.Route) {
+        val slotKey = route.key to RouteTests.Kind.TCP
+        if (!running.add(slotKey)) return
+        refresh(animate = false)
+        thread(name = "mosi-route-tcp") {
+            val result = RouteTests.tcp(route)
+            handler.post {
+                running.remove(slotKey)
+                storeResult(route, RouteTests.Kind.TCP, result)
+                refresh(animate = false)
+            }
+        }
+    }
+
+    /**
+     * Queue [kinds] on the single test thread. With [liveSocksPort]
+     * the tunnel tests run through the live VPN connection; without
+     * it a temporary engine-only session isolates this route.
+     */
+    private fun queueTests(
+        route: Routes.Route,
+        kinds: List<RouteTests.Kind>,
+        liveSocksPort: Int?
+    ) {
+        kinds.forEach { running.add(route.key to it) }
+        refresh(animate = false)
+        val volumeMb = Prefs.testVolumeMb(ctx)
+        val config = configText()
+        executor.execute {
+            val tunnelKinds = kinds.filter { it != RouteTests.Kind.TCP }
+            try {
+                if (RouteTests.Kind.TCP in kinds) {
+                    publishResult(route, RouteTests.Kind.TCP, RouteTests.tcp(route))
+                }
+                if (tunnelKinds.isNotEmpty()) {
+                    if (liveSocksPort != null) {
+                        runTunnelKinds(route, tunnelKinds, liveSocksPort, volumeMb)
+                    } else {
+                        TestEngine.withRoute(ctx, config, route) { port ->
+                            runTunnelKinds(route, tunnelKinds, port, volumeMb)
+                        }
+                    }
+                }
+            } catch (e: TestEngine.Unavailable) {
+                tunnelKinds.forEach { kind ->
+                    publishResult(
+                        route, kind,
+                        RouteTests.Result.Failed(e.message ?: "تست انجام نشد")
+                    )
+                }
+            } catch (_: Exception) {
+                tunnelKinds.forEach { kind ->
+                    publishResult(route, kind, RouteTests.Result.Failed("تست انجام نشد"))
+                }
+            } finally {
+                handler.post {
+                    kinds.forEach {
+                        running.remove(route.key to it)
+                        progress.remove(route.key to it)
+                    }
+                    refresh(animate = false)
+                }
+            }
+        }
+    }
+
+    private fun runTunnelKinds(
+        route: Routes.Route,
+        kinds: List<RouteTests.Kind>,
+        socksPort: Int,
+        volumeMb: Int
+    ) {
+        for (kind in kinds) {
+            val result = when (kind) {
+                RouteTests.Kind.LATENCY -> RouteTests.latency(socksPort)
+                RouteTests.Kind.DOWNLOAD -> RouteTests.download(socksPort, volumeMb) { done, total ->
+                    publishProgress(route, kind, done, total)
+                }
+                RouteTests.Kind.UPLOAD -> RouteTests.upload(socksPort, volumeMb) { done, total ->
+                    publishProgress(route, kind, done, total)
+                }
+                RouteTests.Kind.TCP -> continue
+            }
+            publishResult(route, kind, result)
+        }
+    }
+
+    private fun publishResult(
+        route: Routes.Route,
+        kind: RouteTests.Kind,
+        result: RouteTests.Result
+    ) {
+        handler.post {
+            storeResult(route, kind, result)
+            running.remove(route.key to kind)
+            progress.remove(route.key to kind)
+            refresh(animate = false)
+        }
+    }
+
+    private fun publishProgress(
+        route: Routes.Route,
+        kind: RouteTests.Kind,
+        done: Long,
+        total: Long
+    ) {
+        if (total <= 0) return
+        val pct = (done * 100 / total).toInt().coerceIn(0, 100)
+        val slotKey = route.key to kind
+        val previous = progress[slotKey] ?: -100
+        if (pct - previous < 5 && pct != 100) return
+        progress[slotKey] = pct
+        handler.post { refresh(animate = false) }
+    }
+
+    private fun storeResult(
+        route: Routes.Route,
+        kind: RouteTests.Kind,
+        result: RouteTests.Result
+    ) {
+        results.getOrPut(route.key) { mutableMapOf() }[kind] = result
+    }
+
+    private fun setResults(
+        route: Routes.Route,
+        kinds: List<RouteTests.Kind>,
+        result: RouteTests.Result
+    ) {
+        kinds.forEach { storeResult(route, it, result) }
+        refresh(animate = false)
     }
 }

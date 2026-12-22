@@ -154,6 +154,21 @@ object Routes {
         return sb.toString()
     }
 
+    /**
+     * Return [text] rewritten so the route identified by [selectedKey]
+     * is the *only* route: promoted to primary, then every other link
+     * and backup address removed. Used by the per-route tests — with
+     * failover links present the engine could silently move to another
+     * carrier mid-test and the result would not belong to this route.
+     * Returns [text] unchanged when the selection no longer exists.
+     */
+    fun isolate(text: String, selectedKey: String): String {
+        if (parse(text).none { it.key == selectedKey }) return text
+        val promoted = promote(text, selectedKey)
+        val doc = Doc.parse(promoted)
+        return Doc.parse(doc.removeLinkBlocks()).removeBackupConnect()
+    }
+
     private fun quote(value: String): String =
         "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 

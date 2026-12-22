@@ -59,6 +59,14 @@ class TunnelService : VpnService() {
             return START_NOT_STICKY
         }
         startForeground(TunnelNotification.ID, notification.build("Connecting…"))
+        if (VpnState.routeTestRunning) {
+            // Single native engine instance: a per-route test owns it
+            // right now. Refuse rather than fail obscurely in JNI.
+            VpnState.status = "تست راه در حال انجامه؛ بعد از تست وصل شو"
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!running) {
             running = true
             val gen = ++generation
@@ -81,6 +89,7 @@ class TunnelService : VpnService() {
             val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
                 .use { it.localPort }
             socksPort = port
+            VpnState.socksPort = port
             ConfigVault.deleteRuntime(this)
             val runtimeConfig = ConfigVault.writeRuntime(this, port)
             if (gen != generation) return
@@ -273,6 +282,7 @@ class TunnelService : VpnService() {
         try { hevConfigFile?.delete() } catch (_: Throwable) {}
         hevConfigFile = null
         socksPort = 0
+        VpnState.socksPort = 0
 
         VpnState.connected = false
         VpnState.busy = false

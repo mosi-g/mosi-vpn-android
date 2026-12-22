@@ -10,6 +10,25 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
      -> tunnel (shabdiz / carriers) -> exit server -> internet
 ```
 
+## What's new in 1.2.0
+
+- **Four tests per route**, each with its own result slot on the route
+  card (tap a slot to run just that test, or «تست کامل» for all four
+  in sequence; «تست کامل همه» does every route):
+  1. **TCP** — direct TCP connect time to the route's address (UDP
+     carriers honestly report they have no TCP test).
+  2. **Real latency** — round-trip through the tunnel (SOCKS5 + HTTP
+     first byte), median of up to three samples.
+  3. **Download** / 4. **Upload** — transfer a selectable volume
+     (2 / 5 / 10 / 25 MB, default 2 MB) through the tunnel against
+     Cloudflare's public speed-test endpoint; reports Mbps.
+- Tunnel tests run the engine temporarily, engine-only (no TUN),
+  with the tested route **isolated as the only link** so failover
+  cannot attribute another carrier's speed to it. While the VPN is
+  connected, only the effective primary route can be tunnel-tested
+  (through the live connection); other routes ask you to disconnect
+  first — the active VPN is never dropped silently.
+
 ## What's new in 1.1.1
 
 - **Launch-crash fix**: the routes page was built before the server
@@ -81,7 +100,7 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
 
 ## Build
 
-Push to GitHub and tag `v1.1.1`; CI runs `testReleaseUnitTest` and
+Push to GitHub and tag `v1.2.0`; CI runs `testReleaseUnitTest` and
 `assembleRelease` (Rust `.so`s via cargo-ndk, C library via ndk-build)
 and publishes the APK to Releases. Locally, the Kotlin sources compile
 against Android 35 and the 24 unit tests pass; a full Gradle/APK build

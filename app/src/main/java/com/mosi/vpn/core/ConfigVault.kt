@@ -86,6 +86,24 @@ object ConfigVault {
      */
     fun writeRuntime(ctx: Context, port: Int): File {
         val text = load(ctx) ?: throw IllegalStateException("No config stored")
+        return writeRuntimeText(ctx, text, Prefs.routeSelection(ctx), port)
+    }
+
+    /**
+     * Like [writeRuntime] but from supplied [text] (the editor may hold
+     * a newer, not-yet-saved config than the vault) and an explicit
+     * route selection. With [isolateRoute] the selected route becomes
+     * the only route in the runtime copy — per-route tests must not
+     * silently fail over to another carrier mid-measurement.
+     * Caller must deleteRuntime() when done.
+     */
+    fun writeRuntimeText(
+        ctx: Context,
+        text: String,
+        selectionKey: String?,
+        port: Int,
+        isolateRoute: Boolean = false
+    ): File {
         val errors = ConfigCheck.validate(text)
         if (errors.isNotEmpty()) {
             throw IllegalStateException(errors.first())
@@ -93,11 +111,11 @@ object ConfigVault {
         // Manually pinned route: promote it to primary in the runtime
         // copy only; the stored config keeps its original order. A
         // selection that no longer exists falls back to automatic.
-        val selection = Prefs.routeSelection(ctx)
-        val effective = if (selection != null &&
-            Routes.parse(text).any { it.key == selection }
+        val effective = if (selectionKey != null &&
+            Routes.parse(text).any { it.key == selectionKey }
         ) {
-            Routes.promote(text, selection)
+            if (isolateRoute) Routes.isolate(text, selectionKey)
+            else Routes.promote(text, selectionKey)
         } else {
             text
         }

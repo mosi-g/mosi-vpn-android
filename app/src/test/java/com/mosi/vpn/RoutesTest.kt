@@ -121,6 +121,33 @@ class RoutesTest {
     }
 
     @Test
+    fun `isolating a route leaves it as the only route`() {
+        val isolated = Routes.isolate(config, "kcp|203.0.113.7:7001")
+        val routes = Routes.parse(isolated)
+        assertEquals(1, routes.size)
+        assertEquals("kcp", routes[0].carrier)
+        assertEquals("203.0.113.7:7001", routes[0].address)
+        assertTrue(isolated.contains("reliability = \"fast\""))
+        assertTrue(isolated.contains("token = \"t\""))
+        assertEquals(emptyList<String>(), ConfigCheck.validate(isolated))
+
+        // Isolating the primary also drops backups and links.
+        val primaryOnly = Routes.isolate(config, "wss|203.0.113.7:443")
+        assertEquals(1, Routes.parse(primaryOnly).size)
+        assertEquals(emptyList<String>(), ConfigCheck.validate(primaryOnly))
+
+        // A backup address can be isolated too.
+        val backupOnly = Routes.isolate(config, "wss|203.0.113.9:8443")
+        val backupRoutes = Routes.parse(backupOnly)
+        assertEquals(1, backupRoutes.size)
+        assertEquals("203.0.113.9:8443", backupRoutes[0].address)
+        assertEquals(emptyList<String>(), ConfigCheck.validate(backupOnly))
+
+        // Missing selection: unchanged.
+        assertEquals(config, Routes.isolate(config, "tcp|198.51.100.1:443"))
+    }
+
+    @Test
     fun `raw carrier link is rejected by validator`() {
         val bad = config.replace("carrier = \"kcp\"", "carrier = \"faketcp\"")
         assertFalse(ConfigCheck.isValid(bad))

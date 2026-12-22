@@ -87,7 +87,8 @@ class MainActivity : Activity() {
         routesPage = RoutesPage(
             this, ui, components,
             configText = { currentConfigText() },
-            onSelectionChanged = { refreshRouteChip() }
+            onSelectionChanged = { refreshRouteChip() },
+            onRequestDisconnect = { disconnect() }
         )
 
         // Build order matters: routesPage.build() reads the config via
@@ -309,6 +310,13 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------- actions
 
     private fun connect() {
+        // Single native engine: a route test may own it right now.
+        if (VpnState.routeTestRunning ||
+            (::routesPage.isInitialized && routesPage.isTesting())
+        ) {
+            toast("تست راه در حال انجامه؛ تموم که شد وصل شو")
+            return
+        }
         val text = serverCard.configTextOrEmpty.trim()
         if (text.isEmpty()) {
             toast("اول کانفیگ رو بچسبون یا وارد کن")

@@ -73,6 +73,20 @@ object Prefs {
             .commit()
     }
 
+    /** Download/upload test volume in MB (2/5/10/25, default 2). */
+    fun testVolumeMb(ctx: Context): Int {
+        val value = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getInt("test_volume_mb", 2)
+        return if (value in setOf(2, 5, 10, 25)) value else 2
+    }
+
+    fun setTestVolumeMb(ctx: Context, value: Int) {
+        val clean = if (value in setOf(2, 5, 10, 25)) value else 2
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putInt("test_volume_mb", clean)
+            .commit()
+    }
+
     fun splitLabel(ctx: Context): String {
         val s = load(ctx)
         return when (s.splitMode) {

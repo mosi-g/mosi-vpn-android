@@ -46,6 +46,17 @@ object RoutePing {
         }
     }
 
+    /** TCP connect timing only, regardless of carrier family. */
+    fun measureTcpRoute(route: Routes.Route): Result {
+        val (host, port) = splitAddress(route.address)
+            ?: return Result.Failed("آدرس نامعتبر")
+        return try {
+            measureTcp(InetAddress.getByName(host), port)
+        } catch (e: Exception) {
+            Result.Failed(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
     private fun measureTcp(address: InetAddress, port: Int): Result {
         val started = System.nanoTime()
         return try {
