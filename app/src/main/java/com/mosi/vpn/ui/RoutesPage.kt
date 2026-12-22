@@ -187,11 +187,11 @@ class RoutesPage(
         }
 
         list.removeAllViews()
-        list.addView(autoRow(), ui.lp(bottom = ui.dp(5)))
+        list.addView(autoRow(), ui.lp(bottom = ui.dp(4)))
         val slots = maxOf(4, routes.size)
         for (i in 0 until slots) {
             val row = if (i < routes.size) routeRow(i, routes[i]) else emptyRow(i)
-            list.addView(row, ui.lp(bottom = ui.dp(5)))
+            list.addView(row, ui.lp(bottom = ui.dp(4)))
             if (animate) {
                 row.alpha = 0f
                 row.translationY = ui.dp(10).toFloat()
@@ -360,7 +360,7 @@ class RoutesPage(
                 if (isRunning) MosiTheme.amber else MosiTheme.outline, 1f
             )
             setPadding(ui.dp(7), ui.dp(5), ui.dp(7), ui.dp(5))
-            minimumHeight = ui.dp(44)
+            minimumHeight = ui.dp(40)
             isClickable = true
             setOnClickListener { runTests(route, listOf(kind)) }
         }

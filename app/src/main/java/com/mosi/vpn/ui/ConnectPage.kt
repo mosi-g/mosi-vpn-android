@@ -32,7 +32,7 @@ class ConnectPage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = ui.hero(26f)
-            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
+            setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
         }
 
         orb = OrbView(ctx).apply {
@@ -41,7 +41,7 @@ class ConnectPage(
             contentDescription = L.connectButtonDesc
             setOnClickListener { onToggle() }
         }
-        val orbSize = ui.dp(124)
+        val orbSize = ui.dp(112)
         hero.addView(orb, LinearLayout.LayoutParams(orbSize, orbSize))
 
         val side = LinearLayout(ctx).apply {
