@@ -87,6 +87,25 @@ object Prefs {
             .commit()
     }
 
+    /** UI theme mode: "light" (mint), "dark" (red) or "system". */
+    fun themeMode(ctx: Context): String {
+        val value = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString("theme_mode", THEME_LIGHT) ?: THEME_LIGHT
+        return if (value in THEME_MODES) value else THEME_LIGHT
+    }
+
+    fun setThemeMode(ctx: Context, value: String) {
+        val clean = if (value in THEME_MODES) value else THEME_LIGHT
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString("theme_mode", clean)
+            .commit()
+    }
+
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+    const val THEME_SYSTEM = "system"
+    val THEME_MODES = setOf(THEME_LIGHT, THEME_DARK, THEME_SYSTEM)
+
     fun splitLabel(ctx: Context): String {
         val s = load(ctx)
         return when (s.splitMode) {

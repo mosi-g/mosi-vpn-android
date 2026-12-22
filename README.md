@@ -10,6 +10,15 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
      -> tunnel (shabdiz / carriers) -> exit server -> internet
 ```
 
+## What's new in 1.3.0
+
+- **Design B UI**: minimal light theme — white surfaces, soft
+  mint-green accents, lots of whitespace, large circular connect
+  button with a thin ring.
+- **Adjustable theme** in تنظیمات: روشن (light mint), تیره (dark with
+  red/crimson accents) or سیستم (follow the phone). Switching applies
+  immediately and keeps your config, route selection and test results.
+
 ## What's new in 1.2.1
 
 - **Compact routes page**: route cards are smaller — four result slots

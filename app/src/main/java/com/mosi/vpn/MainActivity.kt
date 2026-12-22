@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -67,6 +68,23 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Resolve the palette before any view is built: روشن (mint),
+        // تیره (red), or follow the system night mode.
+        MosiTheme.dark = when (Prefs.themeMode(this)) {
+            Prefs.THEME_DARK -> true
+            Prefs.THEME_SYSTEM ->
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            else -> false
+        }
+        window.statusBarColor = MosiTheme.bg
+        window.navigationBarColor = MosiTheme.bg
+        if (Build.VERSION.SDK_INT >= 23) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                if (MosiTheme.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        }
+        currentTab = savedInstanceState?.getInt(KEY_TAB, 0) ?: 0
         ui = UiKit(this)
         val components = Components(this, ui)
 
@@ -83,7 +101,18 @@ class MainActivity : Activity() {
             onPaste = { pasteConfig() },
             onDelete = { deleteConfig() }
         )
-        settingsCard = SettingsCard(this, ui, components) { showSplitDialog() }
+        settingsCard = SettingsCard(
+            this, ui, components,
+            onChangeSplit = { showSplitDialog() },
+            onThemeChanged = { mode ->
+                // Persist first, then rebuild with the new palette.
+                // Config/selection live in Prefs + vault and route test
+                // results in RoutesPage's companion, so nothing is lost.
+                Prefs.save(this, settingsCard.readInto(Prefs.load(this)))
+                Prefs.setThemeMode(this, mode)
+                recreate()
+            }
+        )
         routesPage = RoutesPage(
             this, ui, components,
             configText = { currentConfigText() },
@@ -119,7 +148,7 @@ class MainActivity : Activity() {
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
                 setBackgroundColor(MosiTheme.bg)
-                visibility = if (index == 0) View.VISIBLE else View.GONE
+                visibility = if (index == currentTab) View.VISIBLE else View.GONE
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(ui.dp(18), ui.dp(14), ui.dp(18), ui.dp(110))
@@ -188,7 +217,7 @@ class MainActivity : Activity() {
         }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
-            background = ui.aurora(16f)
+            background = ui.hero(16f)
             setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7))
             layoutParams = LinearLayout.LayoutParams(ui.dp(48), ui.dp(48))
         }
@@ -563,6 +592,11 @@ class MainActivity : Activity() {
         handler.post(poll)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, currentTab)
+    }
+
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(poll)
@@ -574,5 +608,6 @@ class MainActivity : Activity() {
         private const val REQ_VPN = 1
         private const val REQ_IMPORT = 2
         private const val REQ_NOTIF = 3
+        private const val KEY_TAB = "current_tab"
     }
 }

@@ -18,7 +18,8 @@ class SettingsCard(
     private val ctx: Context,
     private val ui: UiKit,
     private val components: Components,
-    private val onChangeSplit: () -> Unit
+    private val onChangeSplit: () -> Unit,
+    private val onThemeChanged: (String) -> Unit = {}
 ) {
     lateinit var dnsField: EditText
         private set
@@ -37,6 +38,39 @@ class SettingsCard(
     fun build(): View {
         val prefs = Prefs.load(ctx)
         val card = components.card()
+        card.addView(components.section("ظاهر"))
+        card.addView(components.fieldLabel("حالت نمایش"))
+        val themeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val currentTheme = Prefs.themeMode(ctx)
+        val themeOptions = listOf(
+            Prefs.THEME_LIGHT to "روشن",
+            Prefs.THEME_DARK to "تیره",
+            Prefs.THEME_SYSTEM to "سیستم"
+        )
+        themeOptions.forEachIndexed { index, (mode, label) ->
+            val chip = components.chip(label).apply {
+                isClickable = true
+                if (mode == currentTheme) {
+                    background = ui.box(MosiTheme.accent, 999f)
+                    setTextColor(MosiTheme.accentInk)
+                    typeface = MosiTheme.bold
+                }
+                setOnClickListener {
+                    if (mode != Prefs.themeMode(ctx)) onThemeChanged(mode)
+                }
+            }
+            themeRow.addView(
+                chip,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { if (index > 0) marginStart = ui.dp(8) }
+            )
+        }
+        card.addView(themeRow, ui.lp(top = ui.dp(8)))
+        card.addView(components.hint("روشن: سفید و نعنایی. تیره: مشکی و قرمز. سیستم: پیروی از حالت گوشی."))
+        card.addView(components.divider(), ui.lp(height = ui.dp(1), top = ui.dp(14), bottom = ui.dp(14)))
+
         card.addView(components.section("اتصال"))
 
         card.addView(components.fieldLabel("سرورهای DNS"))

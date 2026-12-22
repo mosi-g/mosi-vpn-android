@@ -11,12 +11,12 @@ import android.view.animation.LinearInterpolator
 import kotlin.math.min
 
 /**
- * The glowing orb: the one primary action of the connect page.
- *
- * States animate smoothly between colours. While connecting, expanding
- * ripple rings and a rotating arc show progress; while connected the
- * orb breathes with a soft teal glow; idle it sits calm violet.
- * Drawing is a handful of circles/arcs per frame — cheap.
+ * The connect button, proposal B style: a large minimal circle with a
+ * thin ring. Idle it is a calm white/dark disc outlined in the accent
+ * (mint in light theme, red in dark); while connecting, ripple rings
+ * and a rotating thin arc show progress; connected, the disc fills
+ * with the accent and breathes softly. States animate between
+ * colours. Drawing is a handful of circles/arcs per frame — cheap.
  */
 class OrbView(ctx: Context) : View(ctx) {
 
@@ -90,7 +90,7 @@ class OrbView(ctx: Context) : View(ctx) {
 
     private fun colorFor(s: State): Int = when (s) {
         State.IDLE -> MosiTheme.accent
-        State.BUSY -> MosiTheme.amber
+        State.BUSY -> MosiTheme.accent
         State.CONNECTED -> MosiTheme.teal
         State.ERROR -> MosiTheme.danger
     }
@@ -128,28 +128,34 @@ class OrbView(ctx: Context) : View(ctx) {
             }
         }
 
-        // Core disc with a soft inner highlight.
-        fill.color = coreColor
+        // Core disc: minimal surface when idle, accent-filled when
+        // connected/busy, with a thin accent ring around it (design B).
+        val filled = state == State.CONNECTED || state == State.BUSY
+        fill.color = if (filled) coreColor else MosiTheme.surface
         canvas.drawCircle(cx, cy, coreR, fill)
-        fill.color = withAlpha(0xFFFFFF, 46)
-        canvas.drawCircle(cx - coreR * 0.32f, cy - coreR * 0.38f, coreR * 0.52f, fill)
+        ring.color = coreColor
+        ring.strokeWidth = 3f * density
+        canvas.drawCircle(cx, cy, coreR - 1.5f * density, ring)
+        // Thin outer track ring.
+        ring.color = MosiTheme.outline
+        ring.strokeWidth = 1.5f * density
+        canvas.drawCircle(cx, cy, coreR + 12f * density, ring)
 
-        // Rotating progress arc while connecting.
+        // Rotating progress arc while connecting, on the outer track.
         if (state == State.BUSY) {
-            ring.color = withAlpha(0xFFFFFF, 220)
-            ring.strokeWidth = 4f * density
-            val r = coreR + 7f * density
+            ring.color = coreColor
+            ring.strokeWidth = 3f * density
+            val r = coreR + 12f * density
             canvas.drawArc(
                 RectF(cx - r, cy - r, cx + r, cy + r),
                 phase * 360f, 110f, false, ring
             )
         }
 
-        val ink = when (state) {
-            State.CONNECTED -> 0xFF04241F.toInt()
-            State.BUSY -> 0xFF33230A.toInt()
-            State.ERROR -> 0xFF38060F.toInt()
-            State.IDLE -> MosiTheme.accentInk
+        val ink = when {
+            filled -> MosiTheme.accentInk
+            state == State.ERROR -> MosiTheme.danger
+            else -> MosiTheme.text
         }
         label.color = ink
         subLabel.color = withAlpha(ink, 190)

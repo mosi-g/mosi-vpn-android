@@ -136,7 +136,7 @@ class Components(private val ctx: Context, private val ui: UiKit) {
             )
             trackTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.parseColor("#14524A"), Color.parseColor("#2A2145"))
+                intArrayOf(MosiTheme.accentContainer, MosiTheme.surfaceHigh)
             )
         }
         row.addView(labels)

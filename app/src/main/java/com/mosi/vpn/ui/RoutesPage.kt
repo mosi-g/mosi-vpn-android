@@ -55,9 +55,9 @@ class RoutesPage(
     private lateinit var volumeRow: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
 
-    /** route key -> kind -> last result. */
-    private val results =
-        mutableMapOf<String, MutableMap<RouteTests.Kind, RouteTests.Result>>()
+    /** route key -> kind -> last result. Companion-held so results
+     *  survive activity recreation (e.g. theme switch). */
+    private val results get() = sharedResults
 
     /** (route key, kind) pairs queued or running right now. */
     private val running = mutableSetOf<Pair<String, RouteTests.Kind>>()
@@ -693,5 +693,10 @@ class RoutesPage(
     ) {
         kinds.forEach { storeResult(route, it, result) }
         refresh(animate = false)
+    }
+
+    companion object {
+        private val sharedResults =
+            mutableMapOf<String, MutableMap<RouteTests.Kind, RouteTests.Result>>()
     }
 }

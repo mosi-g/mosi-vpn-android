@@ -9,7 +9,7 @@ import android.widget.TextView
 import com.mosi.vpn.core.VpnState
 
 /**
- * «اتصال» page: an aurora hero panel holding the animated orb, the
+ * «اتصال» page: a minimal hero panel holding the animated orb, the
  * status line, live ping and the currently chosen route; below it a
  * slim server summary. Nothing else competes with the orb.
  */
@@ -32,7 +32,7 @@ class ConnectPage(
         val hero = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = ui.aurora(34f)
+            background = ui.hero(34f)
             setPadding(ui.dp(20), ui.dp(26), ui.dp(20), ui.dp(24))
         }
 

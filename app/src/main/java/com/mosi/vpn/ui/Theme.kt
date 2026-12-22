@@ -8,26 +8,38 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 
 /**
- * Design tokens for the v1.1 look: a deep violet night sky, a violet ->
- * teal aurora gradient for the hero, glassy tonal cards and one glowing
- * orb as the single primary action. Persian-first, RTL layout.
+ * Design tokens, proposal B: minimal light theme — white surfaces,
+ * soft mint-green accents, lots of whitespace — with a matching dark
+ * theme built on deep red/crimson accents. [dark] is resolved once in
+ * MainActivity.onCreate from the persisted theme mode
+ * (روشن / تیره / پیروی از سیستم); switching recreates the activity,
+ * so every token below is a getter over the active palette.
+ * Persian-first, RTL layout.
  */
 object MosiTheme {
-    val bg: Int = Color.parseColor("#0B0716")
-    val surface: Int = Color.parseColor("#17102B")
-    val surfaceHigh: Int = Color.parseColor("#211740")
-    val outline: Int = Color.parseColor("#33255E")
-    val input: Int = Color.parseColor("#100A22")
-    val text: Int = Color.parseColor("#F2EEFF")
-    val muted: Int = Color.parseColor("#A79BC9")
-    val accent: Int = Color.parseColor("#8B7CFF")
-    val accentInk: Int = Color.parseColor("#140B33")
-    val teal: Int = Color.parseColor("#2DD4BF")
-    val accentContainer: Int = Color.parseColor("#2A1D5E")
-    val danger: Int = Color.parseColor("#FF7A90")
-    val dangerContainer: Int = Color.parseColor("#38141F")
-    val amber: Int = Color.parseColor("#FFC24B")
-    val idle: Int = Color.parseColor("#6E6396")
+    /** True when the dark (red) palette is active. Set before building UI. */
+    var dark: Boolean = false
+
+    private fun c(light: String, darkColor: String): Int =
+        Color.parseColor(if (dark) darkColor else light)
+
+    val bg: Int get() = c("#F7FAF8", "#120607")
+    val surface: Int get() = c("#FFFFFF", "#1D0B0D")
+    val surfaceHigh: Int get() = c("#EAF5EF", "#2A1114")
+    val outline: Int get() = c("#DCE9E1", "#472025")
+    val input: Int get() = c("#F1F7F3", "#17090B")
+    val text: Int get() = c("#14201A", "#FFF1F1")
+    val muted: Int get() = c("#64766B", "#C4A3A6")
+    /** Primary accent: mint green in light, crimson red in dark. */
+    val accent: Int get() = c("#0E9F6E", "#E53935")
+    val accentInk: Int get() = Color.WHITE
+    /** Positive/selected state: mint in light, bright red in dark. */
+    val teal: Int get() = c("#0B8A5F", "#FF5252")
+    val accentContainer: Int get() = c("#DFF5EA", "#3D1216")
+    val danger: Int get() = c("#D92D20", "#FF8A65")
+    val dangerContainer: Int get() = c("#FDECEA", "#3A1A12")
+    val amber: Int get() = c("#B7791F", "#FFC24B")
+    val idle: Int get() = c("#9DB4A8", "#8A6B6E")
 
     val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -48,16 +60,23 @@ class UiKit(private val ctx: Context) {
             if (stroke != null) setStroke(dpf(strokeDp).toInt().coerceAtLeast(1), stroke)
         }
 
-    /** Aurora gradient panel (violet -> indigo -> teal hint). */
-    fun aurora(radiusDp: Float): GradientDrawable =
+    /** Hero panel: white -> soft mint in light, deep red-black in dark. */
+    fun hero(radiusDp: Float): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                Color.parseColor("#3B2A8F"),
-                Color.parseColor("#1D1445"),
-                Color.parseColor("#0B2E35")
+            if (MosiTheme.dark) intArrayOf(
+                Color.parseColor("#2B0D10"),
+                Color.parseColor("#1A0709"),
+                Color.parseColor("#120607")
+            ) else intArrayOf(
+                Color.parseColor("#FFFFFF"),
+                Color.parseColor("#EFF8F2"),
+                Color.parseColor("#DFF5EA")
             )
-        ).apply { cornerRadius = dpf(radiusDp) }
+        ).apply {
+            cornerRadius = dpf(radiusDp)
+            setStroke(dpf(1f).toInt().coerceAtLeast(1), MosiTheme.outline)
+        }
 
     fun oval(fill: Int, stroke: Int? = null, strokeDp: Float = 0f): GradientDrawable =
         GradientDrawable().apply {
