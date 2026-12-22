@@ -6,102 +6,98 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.mosi.vpn.ui.Components
+import com.mosi.vpn.ui.ConnectHero
+import com.mosi.vpn.ui.MosiTheme
+import com.mosi.vpn.ui.ServerCard
+import com.mosi.vpn.ui.SettingsCard
+import com.mosi.vpn.core.ConfigCheck
+import com.mosi.vpn.core.ConfigVault
+import com.mosi.vpn.core.IpCheck
+import com.mosi.vpn.core.Prefs
+import com.mosi.vpn.core.Settings
+import com.mosi.vpn.core.VpnState
+import com.mosi.vpn.tunnel.TunnelService
+import com.mosi.vpn.ui.UiKit
 import kotlin.concurrent.thread
 
+/**
+ * Single-screen shell: header, connect hero, server card, settings card.
+ * All view construction lives in com.mosi.vpn.ui; this activity owns
+ * lifecycle, permissions and the connect/disconnect/import actions.
+ *
+ * Screenshots are allowed (no FLAG_SECURE) at the owner's request: the
+ * entry config can be visible in the editor, so treat screenshots of
+ * that screen as sensitive.
+ */
 class MainActivity : Activity() {
 
-    private lateinit var configEdit: EditText
-    private lateinit var dnsField: EditText
-    private lateinit var mtuField: EditText
-    private lateinit var statusText: TextView
-    private lateinit var pingChip: TextView
-    private lateinit var statusDot: View
-    private lateinit var connectButton: Button
-    private lateinit var splitLabel: TextView
-    private lateinit var ipv6Switch: Switch
-    private lateinit var serverName: TextView
-    private lateinit var serverMeta: TextView
-    private lateinit var configContainer: LinearLayout
-    private lateinit var editConfigButton: Button
-    private var bypassSwitch: Switch? = null
-    private var configExpanded = false
+    private lateinit var ui: UiKit
+    private lateinit var hero: ConnectHero
+    private lateinit var serverCard: ServerCard
+    private lateinit var settingsCard: SettingsCard
 
     private val handler = Handler(Looper.getMainLooper())
-
-    private var lastConnected: Boolean? = null
-    private var lastBusy: Boolean? = null
-
-    private val cBg = Color.parseColor("#0B0F14")
-    private val cCard = Color.parseColor("#141A22")
-    private val cStroke = Color.parseColor("#222C38")
-    private val cInput = Color.parseColor("#0F151D")
-    private val cText = Color.parseColor("#E6EDF3")
-    private val cMuted = Color.parseColor("#8B98A9")
-    private val cAccent = Color.parseColor("#3DDC84")
-    private val cAccentInk = Color.parseColor("#07130C")
-    private val cRed = Color.parseColor("#FF6B6B")
-    private val cAmber = Color.parseColor("#F2B84B")
-    private val cGray = Color.parseColor("#5A6675")
-
     private val poll = object : Runnable {
         override fun run() {
-            render()
+            hero.render()
             handler.postDelayed(this, 500)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The server card can show the full entry config (token + secret
-        // key); keep it out of screenshots and the recents thumbnail.
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        ui = UiKit(this)
+        val components = Components(this, ui)
+
+        hero = ConnectHero(this, ui, components) {
+            if (VpnState.connected || VpnState.busy) disconnect() else connect()
+        }
+        serverCard = ServerCard(
+            this, ui, components,
+            onImport = { importConfig() },
+            onPaste = { pasteConfig() },
+            onDelete = { deleteConfig() }
+        )
+        settingsCard = SettingsCard(this, ui, components) { showSplitDialog() }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(cBg)
-            setPadding(dp(18), dp(20), dp(18), dp(28))
+            setBackgroundColor(MosiTheme.bg)
+            setPadding(ui.dp(18), ui.dp(20), ui.dp(18), ui.dp(28))
         }
-        root.addView(buildHeader())
-        root.addView(buildStatusCard(), lp(top = 18))
-        root.addView(buildSettingsCard(), lp(top = 14))
-        root.addView(buildServerCard(), lp(top = 14))
+        root.addView(buildHeader(components))
+        root.addView(hero.build(), ui.lp(top = ui.dp(18)))
+        root.addView(serverCard.build(), ui.lp(top = ui.dp(14)))
+        root.addView(settingsCard.build(), ui.lp(top = ui.dp(14)))
         root.addView(
             TextView(this).apply {
                 text = "Settings apply on the next connect.\nMosi VPN " + BuildConfig.VERSION_NAME
                 textSize = 11.5f
-                setTextColor(cMuted)
+                setTextColor(MosiTheme.muted)
                 gravity = Gravity.CENTER
             },
-            lp(top = 18)
+            ui.lp(top = ui.dp(18))
         )
 
         setContentView(
             ScrollView(this).apply {
                 isFillViewport = true
                 fitsSystemWindows = true
-                setBackgroundColor(cBg)
+                setBackgroundColor(MosiTheme.bg)
                 addView(root)
             }
         )
@@ -113,493 +109,81 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------------------------------------------------------------- views
-
-    private fun buildHeader(): View {
+    private fun buildHeader(components: Components): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
-            background = box(cCard, 15f, cStroke, 1f)
-            setPadding(dp(7), dp(7), dp(7), dp(7))
-            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+            background = ui.box(MosiTheme.surface, 16f, MosiTheme.outline, 1f)
+            setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7))
+            layoutParams = LinearLayout.LayoutParams(ui.dp(48), ui.dp(48))
         }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { marginStart = dp(12) }
+                .apply { marginStart = ui.dp(12) }
         }
-        titles.addView(
-            TextView(this).apply {
-                text = "Mosi VPN"
-                textSize = 22f
-                setTextColor(cText)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            }
-        )
-        titles.addView(
-            TextView(this).apply {
-                text = "Encrypted tunnel client"
-                textSize = 12f
-                setTextColor(cMuted)
-            }
-        )
+        titles.addView(TextView(this).apply {
+            text = "Mosi VPN"
+            textSize = 23f
+            setTextColor(MosiTheme.text)
+            typeface = MosiTheme.medium
+        })
+        titles.addView(TextView(this).apply {
+            text = "Encrypted tunnel client"
+            textSize = 12f
+            setTextColor(MosiTheme.muted)
+        })
         row.addView(logo)
         row.addView(titles)
         return row
     }
 
-    private fun buildStatusCard(): View {
-        val card = card()
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        statusDot = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10))
-            background = oval(cGray)
-        }
-        statusText = TextView(this).apply {
-            text = VpnState.status
-            textSize = 16f
-            setTextColor(cText)
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { marginStart = dp(10) }
-        }
-        pingChip = TextView(this).apply {
-            text = "—"
-            textSize = 13f
-            setTextColor(cMuted)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            background = box(cInput, 20f)
-        }
-        row.addView(statusDot)
-        row.addView(statusText)
-        row.addView(pingChip)
-
-        connectButton = Button(this).apply {
-            isAllCaps = false
-            textSize = 16f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            minHeight = 0
-            minimumHeight = 0
-            stateListAnimator = null
-            setPadding(dp(16), 0, dp(16), 0)
-            setOnClickListener {
-                if (VpnState.connected || VpnState.busy) disconnect() else connect()
-            }
-        }
-        applyConnectStyle(false, false)
-        card.addView(row)
-        card.addView(connectButton, lp(top = 16, height = dp(52)))
-        return card
-    }
-
-    private fun buildSettingsCard(): View {
-        val prefs = Prefs.load(this)
-        val card = card()
-        card.addView(section("CONNECTION"))
-
-        card.addView(fieldLabel("DNS servers"))
-        dnsField = EditText(this).apply {
-            setText(prefs.dns)
-            hint = Prefs.DEFAULT_DNS
-            textSize = 14f
-            setSingleLine(true)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setTextColor(cText)
-            setHintTextColor(cMuted)
-            background = box(cInput, 12f, cStroke, 1f)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }
-        card.addView(dnsField, lp(top = 6))
-        card.addView(hintText("Numeric DNS servers, comma-separated. They resolve through the tunnel."))
-
-        val mtuRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val mtuLabels = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        mtuLabels.addView(fieldLabel("MTU"))
-        mtuLabels.addView(hintText("1280–9000. Use 1400 if large transfers stall."))
-        mtuField = EditText(this).apply {
-            setText(prefs.mtu.toString())
-            textSize = 14f
-            inputType = InputType.TYPE_CLASS_NUMBER
-            gravity = Gravity.CENTER
-            setTextColor(cText)
-            setHintTextColor(cMuted)
-            background = box(cInput, 12f, cStroke, 1f)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            layoutParams = LinearLayout.LayoutParams(dp(86), ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        mtuRow.addView(mtuLabels)
-        mtuRow.addView(mtuField)
-        card.addView(mtuRow, lp(top = 14))
-
-        ipv6Switch = addSwitch(
-            card,
-            "Route IPv6",
-            "Keep off unless your exit server has working IPv6. IPv4-only exits stall on IPv6-first sites (Google, Speedtest).",
-            prefs.ipv6
-        )
-
-        if (Build.VERSION.SDK_INT >= 33) {
-            bypassSwitch = addSwitch(
-                card,
-                "Bypass local network",
-                "Keep LAN, printers and casting traffic outside the VPN.",
-                prefs.bypassLan
-            )
-        }
-
-        card.addView(divider(), lp(height = dp(1), top = 14, bottom = 14))
-        card.addView(section("PER-APP PROXY"))
-        val splitRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        splitLabel = TextView(this).apply {
-            text = Prefs.splitLabel(this@MainActivity)
-            textSize = 14f
-            setTextColor(cText)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val change = Button(this).apply {
-            text = "Change"
-            isAllCaps = false
-            textSize = 13f
-            minHeight = 0
-            minimumHeight = 0
-            stateListAnimator = null
-            setTextColor(cText)
-            background = box(cInput, 14f, cStroke, 1f)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { showSplitDialog() }
-        }
-        splitRow.addView(splitLabel)
-        splitRow.addView(change)
-        card.addView(splitRow, lp(top = 4))
-        card.addView(hintText("Send all apps, only chosen apps, or all except chosen apps through the tunnel."))
-        return card
-    }
-
-    private fun buildServerCard(): View {
-        val card = card()
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(
-            section("SERVER"),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        editConfigButton = smallButton("Edit") { setConfigExpanded(!configExpanded) }
-        header.addView(editConfigButton)
-        card.addView(header)
-
-        serverName = TextView(this).apply {
-            text = "No config yet"
-            textSize = 18f
-            setTextColor(cText)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, dp(3), 0, 0)
-        }
-        serverMeta = TextView(this).apply {
-            text = "Tap Edit to paste the entry config."
-            textSize = 11.5f
-            setTextColor(cMuted)
-            setPadding(0, dp(4), 0, 0)
-        }
-        card.addView(serverName)
-        card.addView(serverMeta)
-
-        configContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
-        configEdit = EditText(this).apply {
-            hint = "Paste the entry config here"
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            gravity = Gravity.TOP or Gravity.START
-            minLines = 9
-            maxLines = 16
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            setTextColor(cText)
-            setHintTextColor(cMuted)
-            background = box(cInput, 12f, cStroke, 1f)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            try {
-                ConfigStore.load(this@MainActivity)?.let { setText(it) }
-            } catch (_: Exception) {
-                // Keystore key invalidated or data corrupted: start empty
-                // rather than crash; the user can paste the config again.
-            }
-        }
-        configContainer.addView(configEdit, lp(top = 10))
-
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val importBtn = smallButton("Import file") { importConfig() }
-        val pasteBtn = smallButton("Paste") { pasteConfig() }
-        val deleteBtn = smallButton("Delete") { deleteConfig() }
-        buttons.addView(
-            importBtn,
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) }
-        )
-        buttons.addView(
-            pasteBtn,
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5); marginEnd = dp(5) }
-        )
-        buttons.addView(
-            deleteBtn,
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) }
-        )
-        configContainer.addView(buttons, lp(top = 10))
-        configContainer.addView(hintText("Must contain a mixed inbound on 127.0.0.1:1080."))
-        card.addView(configContainer, lp(top = 4))
-
-        refreshServerSummary()
-        setConfigExpanded(configEdit.text.isBlank())
-        return card
-    }
-
-    private fun setConfigExpanded(expanded: Boolean) {
-        configExpanded = expanded
-        configContainer.visibility = if (expanded) View.VISIBLE else View.GONE
-        editConfigButton.text = if (expanded) "Done" else "Edit"
-        if (!expanded) refreshServerSummary()
-    }
-
-    private fun refreshServerSummary() {
-        val text = if (::configEdit.isInitialized) configEdit.text.toString() else ""
-        if (text.isBlank()) {
-            serverName.text = "No config yet"
-            serverMeta.text = "Tap Edit to paste the entry config."
-            return
-        }
-        val summary = ConfigValidator.summary(text)
-        val address = summary.address
-        if (address.isNullOrBlank()) {
-            serverName.text = "Config loaded"
-            serverMeta.text = "Tap Edit to inspect the TOML."
-            return
-        }
-        val role = summary.role
-        val carrier = summary.carrier
-        val meta = listOfNotNull(role, carrier).joinToString(" · ")
-        serverName.text = address
-        serverMeta.text = meta.ifEmpty { "Mosi tunnel" }
-    }
-
-    private fun card(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = box(cCard, 20f, cStroke, 1f)
-        setPadding(dp(18), dp(16), dp(18), dp(16))
-    }
-
-    private fun addSwitch(
-        parent: LinearLayout,
-        title: String,
-        subtitle: String,
-        checked: Boolean
-    ): Switch {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(2))
-        }
-        val labels = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        labels.addView(
-            TextView(this).apply {
-                text = title
-                textSize = 14f
-                setTextColor(cText)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            }
-        )
-        labels.addView(
-            TextView(this).apply {
-                text = subtitle
-                textSize = 11.5f
-                setTextColor(cMuted)
-                setLineSpacing(dp(2).toFloat(), 1f)
-            }
-        )
-        val sw = Switch(this).apply {
-            isChecked = checked
-            thumbTintList = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(cAccent, cGray)
-            )
-            trackTintList = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.parseColor("#2E6B4C"), Color.parseColor("#2A3340"))
-            )
-        }
-        row.addView(labels)
-        row.addView(sw)
-        parent.addView(row)
-        return sw
-    }
-
-    private fun section(title: String): TextView = TextView(this).apply {
-        text = title
-        textSize = 11f
-        letterSpacing = 0.12f
-        setTextColor(cMuted)
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setPadding(0, 0, 0, dp(2))
-    }
-
-    private fun fieldLabel(title: String): TextView = TextView(this).apply {
-        text = title
-        textSize = 14f
-        setTextColor(cText)
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-
-    private fun hintText(title: String): TextView = TextView(this).apply {
-        text = title
-        textSize = 11.5f
-        setTextColor(cMuted)
-        setLineSpacing(dp(2).toFloat(), 1f)
-        setPadding(0, dp(5), 0, 0)
-    }
-
-    private fun divider(): View = View(this).apply { setBackgroundColor(cStroke) }
-
-    private fun smallButton(title: String, click: () -> Unit): Button = Button(this).apply {
-        text = title
-        isAllCaps = false
-        textSize = 13f
-        minHeight = 0
-        minimumHeight = 0
-        stateListAnimator = null
-        setTextColor(cText)
-        background = box(cInput, 14f, cStroke, 1f)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        setOnClickListener { click() }
-    }
-
-    private fun applyConnectStyle(connected: Boolean, busy: Boolean) {
-        connectButton.text = when {
-            connected -> "DISCONNECT"
-            busy -> "CANCEL"
-            else -> "CONNECT"
-        }
-        when {
-            connected -> {
-                connectButton.setTextColor(cRed)
-                connectButton.background = box(Color.parseColor("#1A1013"), 26f, cRed, 1.5f)
-            }
-            busy -> {
-                connectButton.setTextColor(cMuted)
-                connectButton.background = box(cCard, 26f, cStroke, 1f)
-            }
-            else -> {
-                connectButton.setTextColor(cAccentInk)
-                connectButton.background = box(cAccent, 26f)
-            }
-        }
-    }
-
-    // --------------------------------------------------------------- state
-
-    private fun render() {
-        val status = VpnState.status
-        statusText.text = status
-        statusText.setTextColor(if (status.startsWith("Error")) cRed else cText)
-        statusDot.background = oval(
-            when {
-                VpnState.connected -> cAccent
-                VpnState.busy -> cAmber
-                status.startsWith("Error") -> cRed
-                else -> cGray
-            }
-        )
-        val ping = VpnState.pingMs
-        when {
-            VpnState.connected && ping != null -> {
-                pingChip.text = "$ping ms"
-                pingChip.setTextColor(cAccent)
-            }
-            VpnState.connected || VpnState.busy -> {
-                pingChip.text = "…"
-                pingChip.setTextColor(cMuted)
-            }
-            else -> {
-                pingChip.text = "—"
-                pingChip.setTextColor(cMuted)
-            }
-        }
-        if (lastConnected != VpnState.connected || lastBusy != VpnState.busy) {
-            lastConnected = VpnState.connected
-            lastBusy = VpnState.busy
-            applyConnectStyle(VpnState.connected, VpnState.busy)
-        }
-    }
-
     // ------------------------------------------------------------- actions
 
     private fun connect() {
-        val text = configEdit.text.toString().trim()
+        val text = serverCard.configEdit.text.toString().trim()
         if (text.isEmpty()) {
             toast("Paste or import the entry config first")
             return
         }
-        val configErrors = ConfigValidator.validate(text)
+        val configErrors = ConfigCheck.validate(text)
         if (configErrors.isNotEmpty()) {
             toast(configErrors.first())
             return
         }
-        val dnsInput = dnsField.text.toString().trim()
-        val dnsList = IpValidator.parseDnsList(dnsInput)
+        val dnsInput = settingsCard.dnsField.text.toString().trim()
+        val dnsList = IpCheck.parseDnsList(dnsInput)
         if (dnsInput.isNotEmpty() && dnsList.isEmpty()) {
             toast("DNS must be numeric IP addresses, comma-separated")
             return
         }
-        if (dnsList.isNotEmpty() && dnsList.none { IpValidator.isIpv4(it) }) {
+        if (dnsList.isNotEmpty() && dnsList.none { IpCheck.isIpv4(it) }) {
             toast("Add at least one IPv4 DNS server")
             return
         }
-        val bypassLan = bypassSwitch?.isChecked ?: false
-        if (bypassLan && dnsList.any { IpValidator.isPrivateOrReserved(it) }) {
+        val bypassLan = settingsCard.bypassSwitch?.isChecked ?: false
+        if (bypassLan && dnsList.any { IpCheck.isPrivateOrReserved(it) }) {
             // With LAN bypassed, a LAN resolver would receive queries
             // outside the tunnel.
             toast("LAN DNS would leak with Bypass local network on; use a public DNS")
             return
         }
-        val current = Prefs.load(this)
-        val settings = current.copy(
-            dns = dnsInput.ifEmpty { Prefs.DEFAULT_DNS },
-            mtu = mtuField.text.toString().toIntOrNull() ?: Prefs.DEFAULT_MTU,
-            ipv6 = ipv6Switch.isChecked,
-            bypassLan = bypassLan
-        )
+        val settings = settingsCard.readInto(Prefs.load(this))
         if (settings.splitMode == Settings.MODE_ONLY && settings.splitApps.isEmpty()) {
             toast("Select at least one app for per-app proxy")
             return
         }
         Prefs.save(this, settings)
         try {
-            ConfigStore.save(this, text + "\n")
+            ConfigVault.save(this, text + "\n")
         } catch (e: Exception) {
             toast("Could not store config securely: ${e.message}")
             return
         }
-        if (configExpanded) setConfigExpanded(false)
+        if (serverCard.expanded) serverCard.setExpanded(false)
 
         val prep = VpnService.prepare(this)
         if (prep != null) {
@@ -612,23 +196,23 @@ class MainActivity : Activity() {
     private fun startVpnService() {
         // No config path in the intent: the service reads the encrypted
         // store itself, so no other component can point it at a file.
-        startForegroundService(Intent(this, MosiVpnService::class.java))
-    }
-
-    private fun deleteConfig() {
-        ConfigStore.clear(this)
-        configEdit.setText("")
-        refreshServerSummary()
-        toast("Config deleted")
+        startForegroundService(Intent(this, TunnelService::class.java))
     }
 
     private fun disconnect() {
-        VpnState.set("Disconnecting…")
-        VpnState.markBusy(true)
+        VpnState.status = "Disconnecting…"
+        VpnState.busy = true
         startService(
-            Intent(this, MosiVpnService::class.java)
-                .setAction(MosiVpnService.ACTION_STOP)
+            Intent(this, TunnelService::class.java)
+                .setAction(TunnelService.ACTION_STOP)
         )
+    }
+
+    private fun deleteConfig() {
+        ConfigVault.clear(this)
+        serverCard.configEdit.setText("")
+        serverCard.refreshSummary()
+        toast("Config deleted")
     }
 
     private fun importConfig() {
@@ -651,11 +235,11 @@ class MainActivity : Activity() {
             toast("Clipboard is empty")
             return
         }
-        if (text.toByteArray(Charsets.UTF_8).size > ConfigValidator.MAX_CONFIG_BYTES) {
+        if (text.toByteArray(Charsets.UTF_8).size > ConfigCheck.MAX_CONFIG_BYTES) {
             toast("Clipboard content is too large for a config")
             return
         }
-        configEdit.setText(text)
+        serverCard.configEdit.setText(text)
         // The config contains secrets; do not leave them on the clipboard
         // for every other app to read.
         if (Build.VERSION.SDK_INT >= 28) {
@@ -666,6 +250,8 @@ class MainActivity : Activity() {
         }
         toast("Pasted; clipboard cleared")
     }
+
+    // -------------------------------------------------------- per-app proxy
 
     private fun showSplitDialog() {
         val current = Prefs.load(this)
@@ -682,7 +268,7 @@ class MainActivity : Activity() {
                 when (chosen) {
                     0 -> {
                         Prefs.save(this, current.copy(splitMode = Settings.MODE_ALL))
-                        updateSplitLabel()
+                        settingsCard.refreshSplitLabel()
                     }
                     1 -> pickApps(Settings.MODE_ONLY, current)
                     else -> pickApps(Settings.MODE_EXCLUDE, current)
@@ -720,17 +306,13 @@ class MainActivity : Activity() {
                             toast("Select at least one app")
                         } else {
                             Prefs.save(this, current.copy(splitMode = mode, splitApps = picked))
-                            updateSplitLabel()
+                            settingsCard.refreshSplitLabel()
                         }
                     }
                     .setNegativeButton("Cancel", null)
                     .show()
             }
         }
-    }
-
-    private fun updateSplitLabel() {
-        splitLabel.text = Prefs.splitLabel(this)
     }
 
     private fun loadLaunchableApps(): List<AppEntry> {
@@ -748,39 +330,6 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------- helpers
 
-    private fun lp(
-        width: Int = ViewGroup.LayoutParams.MATCH_PARENT,
-        height: Int = ViewGroup.LayoutParams.WRAP_CONTENT,
-        top: Int = 0,
-        bottom: Int = 0,
-        start: Int = 0,
-        end: Int = 0
-    ): LinearLayout.LayoutParams = LinearLayout.LayoutParams(width, height).apply {
-        topMargin = top
-        bottomMargin = bottom
-        marginStart = start
-        marginEnd = end
-    }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun dpf(value: Float): Float = value * resources.displayMetrics.density
-
-    private fun box(fill: Int, radiusDp: Float, stroke: Int? = null, strokeDp: Float = 0f) =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpf(radiusDp)
-            setColor(fill)
-            if (stroke != null) {
-                setStroke(dpf(strokeDp).toInt().coerceAtLeast(1), stroke)
-            }
-        }
-
-    private fun oval(color: Int) = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(color)
-    }
-
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
@@ -792,8 +341,8 @@ class MainActivity : Activity() {
                 if (resultCode == RESULT_OK) {
                     startVpnService()
                 } else {
-                    VpnState.set("VPN permission denied")
-                    VpnState.markBusy(false)
+                    VpnState.status = "VPN permission denied"
+                    VpnState.busy = false
                 }
             }
             REQ_IMPORT -> {
@@ -803,7 +352,7 @@ class MainActivity : Activity() {
                             val bytes = contentResolver.openInputStream(uri)?.use { input ->
                                 // Bounded read: a config is a few KB; never
                                 // pull an unbounded file into memory.
-                                val buffer = ByteArray(ConfigValidator.MAX_CONFIG_BYTES + 1)
+                                val buffer = ByteArray(ConfigCheck.MAX_CONFIG_BYTES + 1)
                                 var total = 0
                                 while (total < buffer.size) {
                                     val read = input.read(buffer, total, buffer.size - total)
@@ -812,11 +361,11 @@ class MainActivity : Activity() {
                                 }
                                 buffer.copyOf(total)
                             } ?: throw IllegalStateException("Could not open file")
-                            if (bytes.size > ConfigValidator.MAX_CONFIG_BYTES) {
+                            if (bytes.size > ConfigCheck.MAX_CONFIG_BYTES) {
                                 toast("File is too large for a config")
                                 return@let
                             }
-                            configEdit.setText(String(bytes, Charsets.UTF_8))
+                            serverCard.configEdit.setText(String(bytes, Charsets.UTF_8))
                             toast("Config imported")
                         } catch (e: Exception) {
                             toast("Import failed: ${e.message}")
@@ -830,7 +379,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handler.removeCallbacks(poll)
-        render()
+        hero.render()
         handler.post(poll)
     }
 

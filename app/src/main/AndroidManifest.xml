@@ -37,7 +37,7 @@
         </activity>
 
         <service
-            android:name=".MosiVpnService"
+            android:name=".tunnel.TunnelService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">

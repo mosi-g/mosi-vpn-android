@@ -62,3 +62,10 @@ rules, targetSdk 35, unit tests, and CI least-privilege permissions.
 `rust/rakhsh-jni/src/lib.rs` was modified to refuse a second start, handle
 a null path, recover from mutex poisoning, and stop logging engine error
 details. No protocol or vendored-engine behaviour was changed.
+
+## v2 rewrite (2026-12-22)
+
+Mosi VPN v2 is a fresh rewrite of the Android app/UI code by the project
+owner's assistant, reusing the vendored engine components above
+unchanged. `FLAG_SECURE` was intentionally not carried over, at the
+owner's request, so screenshots work; see README for the trade-off.

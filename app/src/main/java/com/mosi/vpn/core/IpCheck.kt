@@ -1,4 +1,4 @@
-package com.mosi.vpn
+package com.mosi.vpn.core
 
 /**
  * Strict IP-literal validation for DNS settings.
@@ -7,7 +7,7 @@ package com.mosi.vpn
  * lookups for non-literal input, which would leak queries outside the
  * tunnel and accept hostnames where a numeric resolver is required.
  */
-object IpValidator {
+object IpCheck {
 
     fun isIpv4(value: String): Boolean {
         val parts = value.split('.')

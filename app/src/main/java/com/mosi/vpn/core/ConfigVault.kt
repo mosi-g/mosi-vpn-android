@@ -1,4 +1,4 @@
-package com.mosi.vpn
+package com.mosi.vpn.core
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -24,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
  * inbound moved to a random loopback port. It is deleted on disconnect,
  * on failure, and before every start.
  */
-object ConfigStore {
+object ConfigVault {
 
     private const val KEY_ALIAS = "mosi_config_key"
     private const val ENCRYPTED_NAME = "entry.toml.enc"
@@ -86,12 +86,12 @@ object ConfigStore {
      */
     fun writeRuntime(ctx: Context, port: Int): File {
         val text = load(ctx) ?: throw IllegalStateException("No config stored")
-        val errors = ConfigValidator.validate(text)
+        val errors = ConfigCheck.validate(text)
         if (errors.isNotEmpty()) {
             throw IllegalStateException(errors.first())
         }
         val runtime = File(ctx.filesDir, RUNTIME_NAME)
-        runtime.writeText(ConfigValidator.rewriteListenPort(text, port), Charsets.UTF_8)
+        runtime.writeText(ConfigCheck.rewriteListenPort(text, port), Charsets.UTF_8)
         // Best effort: owner-only permissions (app-private dir already is).
         runtime.setReadable(false, false)
         runtime.setReadable(true, true)

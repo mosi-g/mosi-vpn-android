@@ -1,4 +1,4 @@
-package com.mosi.vpn
+package com.mosi.vpn.core
 
 /**
  * Safety validation for the pasted/imported Rakhsh entry config.
@@ -17,7 +17,7 @@ package com.mosi.vpn
  * but every key/section that can listen, log, weaken crypto or bypass
  * the tunnel is explicitly denied.
  */
-object ConfigValidator {
+object ConfigCheck {
 
     const val MAX_CONFIG_BYTES = 256 * 1024
     const val REQUIRED_LISTEN = "127.0.0.1:1080"

@@ -1,0 +1,70 @@
+package com.mosi.vpn.core
+
+import android.content.Context
+
+/** User settings, applied on the next connect. */
+data class Settings(
+    val dns: String = DEFAULT_DNS,
+    val mtu: Int = DEFAULT_MTU,
+    val ipv6: Boolean = false,
+    val bypassLan: Boolean = false,
+    val splitMode: String = MODE_ALL,
+    val splitApps: Set<String> = emptySet()
+) {
+    companion object {
+        const val MODE_ALL = "all"
+        const val MODE_ONLY = "only"
+        const val MODE_EXCLUDE = "exclude"
+        const val DEFAULT_DNS = "1.1.1.1, 8.8.8.8"
+        const val DEFAULT_MTU = 1500
+        val MODES = setOf(MODE_ALL, MODE_ONLY, MODE_EXCLUDE)
+    }
+}
+
+/** SharedPreferences persistence; values are sanitised in and out. */
+object Prefs {
+    private const val FILE = "mosi_settings"
+
+    fun load(ctx: Context): Settings {
+        val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val clean = SettingsCheck.sanitize(
+            dns = sp.getString("dns", Settings.DEFAULT_DNS) ?: Settings.DEFAULT_DNS,
+            mtu = sp.getInt("mtu", Settings.DEFAULT_MTU),
+            splitMode = sp.getString("split_mode", Settings.MODE_ALL) ?: Settings.MODE_ALL,
+            splitApps = sp.getStringSet("split_apps", emptySet())?.toSet() ?: emptySet()
+        )
+        return Settings(
+            dns = clean.dns,
+            mtu = clean.mtu,
+            ipv6 = sp.getBoolean("ipv6", false),
+            bypassLan = sp.getBoolean("bypass_lan", false),
+            splitMode = clean.splitMode,
+            splitApps = clean.splitApps
+        )
+    }
+
+    fun save(ctx: Context, settings: Settings) {
+        val clean = SettingsCheck.sanitize(
+            settings.dns, settings.mtu, settings.splitMode, settings.splitApps
+        )
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString("dns", clean.dns)
+            .putInt("mtu", clean.mtu)
+            .putBoolean("ipv6", settings.ipv6)
+            .putBoolean("bypass_lan", settings.bypassLan)
+            .putString("split_mode", clean.splitMode)
+            .putStringSet("split_apps", clean.splitApps)
+            // commit(): a connect followed by process death must not
+            // resurrect stale settings.
+            .commit()
+    }
+
+    fun splitLabel(ctx: Context): String {
+        val s = load(ctx)
+        return when (s.splitMode) {
+            Settings.MODE_ONLY -> "Only ${s.splitApps.size} selected app(s)"
+            Settings.MODE_EXCLUDE -> "All apps except ${s.splitApps.size}"
+            else -> "All apps"
+        }
+    }
+}
