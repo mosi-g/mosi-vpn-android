@@ -8,6 +8,7 @@ import java.net.InetSocketAddress
 import java.net.PortUnreachableException
 import java.net.Socket
 import java.security.SecureRandom
+import com.mosi.vpn.core.L
 
 /**
  * Manual per-route reachability test ("تست پینگ").
@@ -37,7 +38,7 @@ object RoutePing {
 
     fun measure(route: Routes.Route): Result {
         val (host, port) = splitAddress(route.address)
-            ?: return Result.Failed("آدرس نامعتبر")
+            ?: return Result.Failed(L.invalidAddress)
         return try {
             val address = InetAddress.getByName(host)
             if (route.isUdp) measureUdp(address, port) else measureTcp(address, port)
@@ -49,7 +50,7 @@ object RoutePing {
     /** TCP connect timing only, regardless of carrier family. */
     fun measureTcpRoute(route: Routes.Route): Result {
         val (host, port) = splitAddress(route.address)
-            ?: return Result.Failed("آدرس نامعتبر")
+            ?: return Result.Failed(L.invalidAddress)
         return try {
             measureTcp(InetAddress.getByName(host), port)
         } catch (e: Exception) {

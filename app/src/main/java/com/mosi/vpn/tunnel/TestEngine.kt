@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import com.mosi.vpn.core.L
 
 /**
  * Runs the embedded Rakhsh entry *engine-only* — no VpnService, no
@@ -48,7 +49,7 @@ object TestEngine {
         block: (socksPort: Int) -> T
     ): T = synchronized(lock) {
         if (VpnState.connected || VpnState.busy) {
-            throw Unavailable("VPN وصله؛ تست این راه با قطع VPN ممکنه")
+            throw Unavailable(L.testEngineVpnConnected)
         }
         VpnState.routeTestRunning = true
         var nativeStarted = false
@@ -61,17 +62,17 @@ object TestEngine {
                     ctx, configText, route.key, port, isolateRoute = true
                 )
             } catch (e: Exception) {
-                throw Unavailable("کانفیگ برای تست آماده نشد")
+                throw Unavailable(L.testConfigNotReady)
             }
             val rc = NativeBridge.nativeStart(runtime.absolutePath)
-            if (rc != 0) throw Unavailable("موتور تست شروع نشد")
+            if (rc != 0) throw Unavailable(L.testEngineNotStarted)
             nativeStarted = true
 
             if (!waitForSocks(port)) {
-                throw Unavailable("پروکسی محلی موتور باز نشد")
+                throw Unavailable(L.testProxyNotOpened)
             }
             if (!waitForTunnel(port)) {
-                throw Unavailable("تونل این راه وصل نشد")
+                throw Unavailable(L.testTunnelNotConnected)
             }
             block(port)
         } finally {

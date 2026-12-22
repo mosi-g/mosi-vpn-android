@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import com.mosi.vpn.MainActivity
 import com.mosi.vpn.R
+import com.mosi.vpn.core.L
 
 /** Foreground-service notification with a Disconnect action. */
 class TunnelNotification(private val ctx: Context) {
@@ -37,7 +38,7 @@ class TunnelNotification(private val ctx: Context) {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
-            .addAction(Notification.Action.Builder(R.drawable.ic_stat_mosi, "Disconnect", stop).build())
+            .addAction(Notification.Action.Builder(R.drawable.ic_stat_mosi, L.notifDisconnect, stop).build())
             .build()
     }
 

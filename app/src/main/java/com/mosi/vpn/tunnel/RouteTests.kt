@@ -10,6 +10,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.mosi.vpn.core.L
 
 /**
  * The four per-route tests shown on the «راه‌ها» page:
@@ -36,11 +37,16 @@ import kotlin.math.roundToInt
  */
 object RouteTests {
 
-    enum class Kind(val labelFa: String) {
-        TCP("تست TCP"),
-        LATENCY("تأخیر واقعی"),
-        DOWNLOAD("دانلود"),
-        UPLOAD("آپلود")
+    enum class Kind {
+        TCP, LATENCY, DOWNLOAD, UPLOAD;
+
+        val label: String
+            get() = when (this) {
+                TCP -> L.kindTcp
+                LATENCY -> L.kindLatency
+                DOWNLOAD -> L.kindDownload
+                UPLOAD -> L.kindUpload
+            }
     }
 
     sealed class Result {
@@ -72,11 +78,11 @@ object RouteTests {
 
     fun tcp(route: Routes.Route): Result {
         if (route.isUdp) {
-            return Result.NotApplicable("این راه UDP هست؛ تست TCP نداره")
+            return Result.NotApplicable(L.udpNoTcp)
         }
         return when (val r = RoutePing.measureTcpRoute(route)) {
             is RoutePing.Result.Ms -> Result.Ms(r.ms, r.approximate)
-            is RoutePing.Result.NoReply -> Result.Failed("پاسخ نداد")
+            is RoutePing.Result.NoReply -> Result.Failed(L.noReply)
             is RoutePing.Result.Failed -> Result.Failed(r.message)
         }
     }
@@ -96,7 +102,7 @@ object RouteTests {
             PingProbe.measure(socksPort) { false }?.let { samples.add(it) }
         }
         val median = medianMs(samples)
-            ?: return Result.Failed("از داخل تونل پاسخ نیومد")
+            ?: return Result.Failed(L.noTunnelReply)
         return Result.Ms(median)
     }
 
@@ -128,7 +134,7 @@ object RouteTests {
 
                 val headers = readHeaders(input)
                 if (headers.status != 200) {
-                    return Result.Failed("سرور تست جواب ${headers.status} داد")
+                    return Result.Failed(L.testServerStatus(headers.status))
                 }
                 val deadline = System.currentTimeMillis() + OVERALL_TIMEOUT_MS
                 var received = 0L
@@ -169,7 +175,7 @@ object RouteTests {
                     }
                 }
                 if (received < total * 99 / 100) {
-                    return Result.Failed("دانلود کامل نشد")
+                    return Result.Failed(L.downloadIncomplete)
                 }
                 val elapsedMs = if (startedNanos == 0L) 1L else
                     ((System.nanoTime() - startedNanos) / 1_000_000L)
@@ -177,7 +183,7 @@ object RouteTests {
                 Result.Speed(mbps(received, elapsedMs), received, elapsedMs)
             }
         } catch (_: Exception) {
-            Result.Failed("دانلود از داخل تونل انجام نشد")
+            Result.Failed(L.downloadFailed)
         }
     }
 
@@ -229,7 +235,7 @@ object RouteTests {
                     sent += n
                     onProgress(sent, total)
                     if (System.currentTimeMillis() > deadline) {
-                        return Result.Failed("آپلود خیلی طول کشید")
+                        return Result.Failed(L.uploadTooLong)
                     }
                 }
                 out.flush()
@@ -241,14 +247,14 @@ object RouteTests {
                 // really arrived — not when they left our socket buffer.
                 val headers = readHeaders(input)
                 if (headers.status !in 200..299) {
-                    return Result.Failed("سرور تست جواب ${headers.status} داد")
+                    return Result.Failed(L.testServerStatus(headers.status))
                 }
                 val elapsedMs = ((System.nanoTime() - startedNanos) / 1_000_000L)
                     .coerceAtLeast(1L)
                 Result.Speed(mbps(total, elapsedMs), total, elapsedMs)
             }
         } catch (_: Exception) {
-            Result.Failed("آپلود از داخل تونل انجام نشد")
+            Result.Failed(L.uploadFailed)
         }
     }
 

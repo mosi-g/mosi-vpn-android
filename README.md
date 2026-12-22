@@ -10,6 +10,14 @@ apps -> VpnService tun fd -> hev-socks5-tunnel (tun2socks)
      -> tunnel (shabdiz / carriers) -> exit server -> internet
 ```
 
+## What's new in 1.4.0
+
+- **Language selector** in Settings: فارسی (default, RTL) or English
+  (LTR). All UI text is localized — tabs, connect/routes/settings
+  pages, route tests, dialogs, toasts and the notification. Switching
+  applies immediately and keeps your config, route selection, theme
+  and test results.
+
 ## What's new in 1.3.0
 
 - **Design B UI**: minimal light theme — white surfaces, soft

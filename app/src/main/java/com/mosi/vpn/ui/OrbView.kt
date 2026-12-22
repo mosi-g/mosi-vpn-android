@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.min
+import com.mosi.vpn.core.L
 
 /**
  * The connect button, proposal B style: a large minimal circle with a
@@ -160,15 +161,15 @@ class OrbView(ctx: Context) : View(ctx) {
         label.color = ink
         subLabel.color = withAlpha(ink, 190)
         val main = when (state) {
-            State.CONNECTED -> "قطع اتصال"
-            State.BUSY -> "لغو"
-            else -> "اتصال"
+            State.CONNECTED -> L.orbDisconnect
+            State.BUSY -> L.orbCancel
+            else -> L.orbConnect
         }
         val sub = when (state) {
-            State.CONNECTED -> "محافظت فعال است"
-            State.BUSY -> "در حال اتصال…"
-            State.ERROR -> "دوباره تلاش کن"
-            State.IDLE -> "برای اتصال بزن"
+            State.CONNECTED -> L.orbProtected
+            State.BUSY -> L.orbConnecting
+            State.ERROR -> L.orbRetry
+            State.IDLE -> L.orbTapToConnect
         }
         canvas.drawText(main, cx, cy + 2f * density, label)
         canvas.drawText(sub, cx, cy + 22f * density, subLabel)

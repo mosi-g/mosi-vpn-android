@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.mosi.vpn.core.VpnState
+import com.mosi.vpn.core.L
 
 /**
  * «اتصال» page: a minimal hero panel holding the animated orb, the
@@ -39,7 +40,7 @@ class ConnectPage(
         orb = OrbView(ctx).apply {
             isClickable = true
             isFocusable = true
-            contentDescription = "دکمه اتصال"
+            contentDescription = L.connectButtonDesc
             setOnClickListener { onToggle() }
         }
         val orbSize = ui.dp(232)
@@ -62,8 +63,8 @@ class ConnectPage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        pingChip = components.chip("پینگ —")
-        routeChip = components.chip("راه: خودکار").apply {
+        pingChip = components.chip(L.pingDash)
+        routeChip = components.chip(L.routeChip(L.routeAuto)).apply {
             isClickable = true
             setOnClickListener { onOpenRoutes() }
         }
@@ -73,7 +74,7 @@ class ConnectPage(
         page.addView(hero)
 
         val server = components.card()
-        server.addView(components.section("سرور"))
+        server.addView(components.section(L.serverSection))
         serverLine = TextView(ctx).apply {
             textSize = 14f
             setTextColor(MosiTheme.muted)
@@ -89,7 +90,7 @@ class ConnectPage(
     }
 
     fun setRouteLabel(label: String) {
-        if (::routeChip.isInitialized) routeChip.text = "راه: $label"
+        if (::routeChip.isInitialized) routeChip.text = L.routeChip(label)
     }
 
     /** Called on the activity's poll tick; cheap updates only. */
@@ -107,36 +108,23 @@ class ConnectPage(
                 else -> OrbView.State.IDLE
             }
         )
-        statusText.text = persianStatus(status)
+        statusText.text = L.status(status)
         statusText.setTextColor(if (error) MosiTheme.danger else MosiTheme.text)
 
         val ping = VpnState.pingMs
         when {
             VpnState.connected && ping != null -> {
-                pingChip.text = "پینگ $ping ms"
+                pingChip.text = L.pingMs(ping)
                 pingChip.setTextColor(MosiTheme.teal)
             }
             VpnState.connected || VpnState.busy -> {
-                pingChip.text = "پینگ …"
+                pingChip.text = L.pingDots
                 pingChip.setTextColor(MosiTheme.muted)
             }
             else -> {
-                pingChip.text = "پینگ —"
+                pingChip.text = L.pingDash
                 pingChip.setTextColor(MosiTheme.muted)
             }
         }
-    }
-
-    private fun persianStatus(status: String): String = when {
-        status == "Connected" -> "وصل شدی، در امانی 🛡️"
-        status == "Disconnected" -> "قطع است"
-        status == "Disconnecting…" -> "در حال قطع…"
-        status == "Starting tunnel…" -> "در حال راه‌اندازی تونل…"
-        status == "Waiting for local proxy…" -> "منتظر پروکسی محلی…"
-        status == "Opening VPN interface…" -> "در حال باز کردن رابط VPN…"
-        status == "VPN permission denied" -> "اجازه VPN داده نشد"
-        status == "VPN permission revoked" -> "اجازه VPN پس گرفته شد"
-        status.startsWith("Error") -> "خطا: " + status.removePrefix("Error:").trim()
-        else -> status
     }
 }

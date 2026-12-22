@@ -18,6 +18,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import kotlin.concurrent.thread
+import com.mosi.vpn.core.L
 
 /**
  * System-wide VPN, rewritten clean for v2:
@@ -48,6 +49,7 @@ class TunnelService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        L.en = Prefs.language(this) == Prefs.LANG_EN
         notification = TunnelNotification(this)
         notification.createChannel()
     }
@@ -58,11 +60,11 @@ class TunnelService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(TunnelNotification.ID, notification.build("Connecting…"))
+        startForeground(TunnelNotification.ID, notification.build(L.notifConnecting))
         if (VpnState.routeTestRunning) {
             // Single native engine instance: a per-route test owns it
             // right now. Refuse rather than fail obscurely in JNI.
-            VpnState.status = "تست راه در حال انجامه؛ بعد از تست وصل شو"
+            VpnState.status = "Route test running"
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -146,7 +148,7 @@ class TunnelService : VpnService() {
             VpnState.status = "Connected"
             VpnState.connected = true
             VpnState.busy = false
-            notification.update("Connected")
+            notification.update(L.notifConnected)
             startPingLoop()
         } catch (e: Exception) {
             if (gen != generation) return
@@ -249,7 +251,7 @@ class TunnelService : VpnService() {
                 val ms = PingProbe.measure(socksPort) { pingStop }
                 if (pingStop) break
                 VpnState.pingMs = ms
-                notification.update(if (ms != null) "Connected · $ms ms" else "Connected")
+                notification.update(if (ms != null) L.notifConnectedMs(ms) else L.notifConnected)
                 try { Thread.sleep(PING_INTERVAL_MS) } catch (_: InterruptedException) { break }
             }
         }

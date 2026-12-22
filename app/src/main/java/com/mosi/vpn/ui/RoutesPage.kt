@@ -19,6 +19,7 @@ import com.mosi.vpn.tunnel.TestEngine
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import com.mosi.vpn.core.L
 
 /**
  * «راه‌ها» page: the routes (links/carriers) in the config, each with
@@ -87,13 +88,13 @@ class RoutesPage(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         titles.addView(TextView(ctx).apply {
-            text = "راه‌های رسیدن به سرور"
+            text = L.routesTitle
             textSize = 16f
             typeface = MosiTheme.bold
             setTextColor(MosiTheme.text)
         })
         header.addView(titles)
-        header.addView(components.accentButton("تست کامل همه") { testAllFull() })
+        header.addView(components.accentButton(L.testAllFull) { testAllFull() })
         page.addView(header)
 
         // Download/upload volume selector (2 MB floor).
@@ -104,7 +105,7 @@ class RoutesPage(
             setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
         }
         volumeCard.addView(TextView(ctx).apply {
-            text = "حجم تست:"
+            text = L.testVolume
             textSize = 12f
             typeface = MosiTheme.medium
             setTextColor(MosiTheme.text)
@@ -135,11 +136,7 @@ class RoutesPage(
         applyNote = components.hint("")
         page.addView(applyNote, ui.lp(top = ui.dp(6)))
         page.addView(
-            components.hint(
-                "روی هر خانه بزن تا همون تست انجام بشه. تست TCP بدون تونله؛ " +
-                    "بقیه از داخل تونل و فقط با همون راهن. سرعت با Cloudflare سنجیده می‌شه و تقریبیه؛ " +
-                    "تست کامل هر راه حدود دو برابر حجم انتخابی مصرف می‌کنه."
-            )
+            components.hint(L.routesHint)
         )
         refresh(animate = false)
         return page
@@ -180,11 +177,11 @@ class RoutesPage(
         val selection = Prefs.routeSelection(ctx)
         if (selection != null && routes.isNotEmpty() && routes.none { it.key == selection }) {
             Prefs.setRouteSelection(ctx, null)
-            banner.text = "راه انتخابی‌ات در این کانفیگ نیست؛ به حالت خودکار برگشت."
+            banner.text = L.pinnedRouteGone
             banner.visibility = View.VISIBLE
             onSelectionChanged()
         } else if (selection != null && routes.isEmpty()) {
-            banner.text = "کانفیگی نیست؛ راه‌ها بعد از وارد کردن کانفیگ میان."
+            banner.text = L.noConfigRoutesLater
             banner.visibility = View.VISIBLE
         } else {
             banner.visibility = View.GONE
@@ -206,17 +203,16 @@ class RoutesPage(
             }
         }
         applyNote.text = if (VpnState.connected || VpnState.busy) {
-            "VPN وصله: تست تأخیر/دانلود/آپلود فقط برای راه اصلی فعلی و روی همین اتصال " +
-                "انجام می‌شه؛ برای بقیه راه‌ها اول قطع کن. انتخاب راه هم در اتصال بعدی اعمال می‌شه."
+            L.applyNoteConnected
         } else {
-            "انتخاب راه از اتصال بعدی اعمال می‌شه و بقیه راه‌ها برای جابه‌جایی خودکار می‌مونن."
+            L.applyNoteIdle
         }
     }
 
     fun selectionLabel(): String {
-        val selection = Prefs.routeSelection(ctx) ?: return "خودکار"
+        val selection = Prefs.routeSelection(ctx) ?: return L.routeAuto
         val route = Routes.parse(configText()).firstOrNull { it.key == selection }
-        return route?.carrier ?: "خودکار"
+        return route?.carrier ?: L.routeAuto
     }
 
     // ------------------------------------------------------------- rows
@@ -239,13 +235,13 @@ class RoutesPage(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         labels.addView(TextView(ctx).apply {
-            text = "خودکار"
+            text = L.routeAuto
             textSize = 14f
             typeface = MosiTheme.bold
             setTextColor(MosiTheme.text)
         })
         labels.addView(TextView(ctx).apply {
-            text = "  ·  ترتیب کانفیگ و جابه‌جایی خودکار"
+            text = L.autoOrderNote
             textSize = 11f
             setTextColor(MosiTheme.muted)
         })
@@ -298,9 +294,9 @@ class RoutesPage(
         })
         titleRow.addView(TextView(ctx).apply {
             text = when (route.source) {
-                Routes.Source.PRIMARY -> "  ·  اصلی"
-                Routes.Source.BACKUP -> "  ·  جایگزین"
-                Routes.Source.LINK -> "  ·  راه ${index + 1}"
+                Routes.Source.PRIMARY -> L.sourcePrimary
+                Routes.Source.BACKUP -> L.sourceBackup
+                Routes.Source.LINK -> L.sourceLink(index + 1)
             }
             textSize = 10.5f
             setTextColor(MosiTheme.muted)
@@ -319,7 +315,7 @@ class RoutesPage(
         header.addView(checkMark(selected))
         // Compact full-test button in the header instead of a tall
         // full-width button under the slots.
-        val fullButton = components.accentButton("تست کامل") {
+        val fullButton = components.accentButton(L.fullTest) {
             runTests(route, RouteTests.Kind.values().toList())
         }
         fullButton.textSize = 12f
@@ -370,7 +366,7 @@ class RoutesPage(
             setOnClickListener { runTests(route, listOf(kind)) }
         }
         slot.addView(TextView(ctx).apply {
-            text = kind.labelFa
+            text = kind.label
             textSize = 10.5f
             typeface = MosiTheme.medium
             setTextColor(MosiTheme.muted)
@@ -387,7 +383,7 @@ class RoutesPage(
             })
             val pct = progress[slotKey]
             valueRow.addView(TextView(ctx).apply {
-                text = if (pct != null) "  $pct٪" else "  …"
+                text = if (pct != null) "  $pct${L.percentSign}" else "  …"
                 textSize = 11.5f
                 setTextColor(MosiTheme.amber)
             })
@@ -413,7 +409,7 @@ class RoutesPage(
     }
 
     private fun resultText(result: RouteTests.Result?): String = when (result) {
-        null -> "تست نشده"
+        null -> L.notTested
         is RouteTests.Result.Ms ->
             if (result.approximate) "≈ ${result.ms} ms" else "${result.ms} ms"
         is RouteTests.Result.Speed -> {
@@ -448,13 +444,13 @@ class RoutesPage(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         labels.addView(TextView(ctx).apply {
-            text = "راه ${index + 1}"
+            text = L.routeN(index + 1)
             textSize = 13f
             typeface = MosiTheme.medium
             setTextColor(MosiTheme.muted)
         })
         labels.addView(TextView(ctx).apply {
-            text = "این راه در کانفیگ موجود نیست"
+            text = L.routeNotInConfig
             textSize = 11f
             setTextColor(MosiTheme.muted)
         })
@@ -481,7 +477,7 @@ class RoutesPage(
     private fun testAllFull() {
         if (!::banner.isInitialized) return
         if (routes.isEmpty()) {
-            banner.text = "کانفیگی نیست؛ اول کانفیگ رو وارد کن."
+            banner.text = L.noConfigFirst
             banner.visibility = View.VISIBLE
             return
         }
@@ -509,7 +505,7 @@ class RoutesPage(
                 if (RouteTests.Kind.TCP in pending) runTcp(route)
                 setResults(
                     route, tunnelKinds,
-                    RouteTests.Result.Failed("VPN در حال وصله؛ صبر کن و دوباره تست کن")
+                    RouteTests.Result.Failed(L.vpnConnectingWait)
                 )
             }
             VpnState.connected -> {
@@ -520,7 +516,7 @@ class RoutesPage(
                     if (RouteTests.Kind.TCP in pending) runTcp(route)
                     setResults(
                         route, tunnelKinds,
-                        RouteTests.Result.Failed("برای تست این راه اول VPN رو قطع کن")
+                        RouteTests.Result.Failed(L.disconnectFirstForRoute)
                     )
                 } else {
                     showConnectedDialog(route, pending)
@@ -539,27 +535,23 @@ class RoutesPage(
 
     private fun showConnectedDialog(route: Routes.Route, kinds: List<RouteTests.Kind>) {
         AlertDialog.Builder(ctx)
-            .setTitle("VPN وصله")
-            .setMessage(
-                "اتصال فعلی رو خودم قطع نمی‌کنم. برای تست تأخیر، دانلود و آپلود راه " +
-                    "${route.carrier} اول VPN رو قطع کن، بعد تست رو بزن. " +
-                    "تست TCP رو همین حالا هم می‌تونم انجام بدم."
-            )
-            .setPositiveButton("قطع کن") { _, _ ->
+            .setTitle(L.vpnConnectedTitle)
+            .setMessage(L.vpnConnectedMessage(route.carrier))
+            .setPositiveButton(L.disconnectAction) { _, _ ->
                 onRequestDisconnect()
                 if (::banner.isInitialized) {
-                    banner.text = "VPN قطع شد؛ حالا تست رو دوباره بزن."
+                    banner.text = L.disconnectedTestAgain
                     banner.visibility = View.VISIBLE
                 }
             }
-            .setNeutralButton("فقط تست TCP") { _, _ ->
+            .setNeutralButton(L.onlyTcpTest) { _, _ ->
                 if (RouteTests.Kind.TCP in kinds ||
                     (route.key to RouteTests.Kind.TCP) !in running
                 ) {
                     runTcp(route)
                 }
             }
-            .setNegativeButton("لغو", null)
+            .setNegativeButton(L.cancel, null)
             .show()
     }
 
@@ -610,12 +602,12 @@ class RoutesPage(
                 tunnelKinds.forEach { kind ->
                     publishResult(
                         route, kind,
-                        RouteTests.Result.Failed(e.message ?: "تست انجام نشد")
+                        RouteTests.Result.Failed(e.message ?: L.testFailed)
                     )
                 }
             } catch (_: Exception) {
                 tunnelKinds.forEach { kind ->
-                    publishResult(route, kind, RouteTests.Result.Failed("تست انجام نشد"))
+                    publishResult(route, kind, RouteTests.Result.Failed(L.testFailed))
                 }
             } finally {
                 handler.post {

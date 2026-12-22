@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.mosi.vpn.core.ConfigVault
 import com.mosi.vpn.core.ConfigCheck
+import com.mosi.vpn.core.L
 
 /**
  * Server summary + collapsible entry-config editor.
@@ -50,22 +51,22 @@ class ServerCard(
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(
-            components.section("کانفیگ سرور"),
+            components.section(L.serverConfigSection),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        editButton = components.smallButton("ویرایش") { setExpanded(!expanded) }
+        editButton = components.smallButton(L.edit) { setExpanded(!expanded) }
         header.addView(editButton)
         card.addView(header)
 
         serverName = TextView(ctx).apply {
-            text = "هنوز کانفیگی نیست"
+            text = L.noConfigYet
             textSize = 18f
             typeface = Typeface.MONOSPACE
             setTextColor(MosiTheme.text)
             setPadding(0, ui.dp(3), 0, 0)
         }
         serverMeta = TextView(ctx).apply {
-            text = "ویرایش رو بزن و کانفیگ رو بچسبون."
+            text = L.tapEditPaste
             textSize = 11.5f
             setTextColor(MosiTheme.muted)
             setPadding(0, ui.dp(4), 0, 0)
@@ -79,7 +80,7 @@ class ServerCard(
         }
         configEdit = components.textField(
             initial = "",
-            hintText = "کانفیگ رو اینجا بچسبون",
+            hintText = L.pasteConfigHint,
             inputTypeFlags = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
@@ -101,21 +102,21 @@ class ServerCard(
 
         val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(
-            components.smallButton("وارد کردن فایل") { onImport() },
+            components.smallButton(L.importFile) { onImport() },
             LinearLayout.LayoutParams(0, ui.dp(44), 1f).apply { marginEnd = ui.dp(5) }
         )
         buttons.addView(
-            components.smallButton("چسباندن") { onPaste() },
+            components.smallButton(L.paste) { onPaste() },
             LinearLayout.LayoutParams(0, ui.dp(44), 1f).apply {
                 marginStart = ui.dp(5); marginEnd = ui.dp(5)
             }
         )
         buttons.addView(
-            components.smallButton("حذف") { onDelete() },
+            components.smallButton(L.delete) { onDelete() },
             LinearLayout.LayoutParams(0, ui.dp(44), 1f).apply { marginStart = ui.dp(5) }
         )
         configContainer.addView(buttons, ui.lp(top = ui.dp(10)))
-        configContainer.addView(components.hint("باید inbound از نوع mixed روی 127.0.0.1:1080 داشته باشه. اسکرین‌شات از این صفحه توکن رو نشون می‌ده، حواست باشه."))
+        configContainer.addView(components.hint(L.configHint))
         card.addView(configContainer, ui.lp(top = ui.dp(4)))
 
         refreshSummary()
@@ -127,7 +128,7 @@ class ServerCard(
         expanded = value
         if (!::configContainer.isInitialized || !::editButton.isInitialized) return
         configContainer.visibility = if (value) View.VISIBLE else View.GONE
-        editButton.text = if (value) "تمام" else "ویرایش"
+        editButton.text = if (value) L.done else L.edit
         if (!value) refreshSummary()
     }
 
@@ -135,19 +136,19 @@ class ServerCard(
         if (!::serverName.isInitialized || !::serverMeta.isInitialized) return
         val text = configTextOrEmpty
         if (text.isBlank()) {
-            serverName.text = "هنوز کانفیگی نیست"
-            serverMeta.text = "ویرایش رو بزن و کانفیگ رو بچسبون."
+            serverName.text = L.noConfigYet
+            serverMeta.text = L.tapEditPaste
             return
         }
         val summary = ConfigCheck.summary(text)
         val address = summary.address
         if (address.isNullOrBlank()) {
-            serverName.text = "کانفیگ بارگذاری شده"
-            serverMeta.text = "برای دیدن متن کانفیگ ویرایش رو بزن."
+            serverName.text = L.configLoaded
+            serverMeta.text = L.viewConfigHint
             return
         }
         val meta = listOfNotNull(summary.role, summary.carrier).joinToString(" · ")
         serverName.text = address
-        serverMeta.text = meta.ifEmpty { "تونل موسی" }
+        serverMeta.text = meta.ifEmpty { L.mosiTunnel }
     }
 }

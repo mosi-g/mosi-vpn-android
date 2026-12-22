@@ -37,6 +37,7 @@ import com.mosi.vpn.ui.ServerCard
 import com.mosi.vpn.ui.SettingsCard
 import com.mosi.vpn.ui.UiKit
 import kotlin.concurrent.thread
+import com.mosi.vpn.core.L
 
 /**
  * Persian RTL shell with three tabs — اتصال / راه‌ها / تنظیمات — and a
@@ -68,6 +69,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Resolve language (fa RTL default / en LTR) before any view.
+        L.en = Prefs.language(this) == Prefs.LANG_EN
         // Resolve the palette before any view is built: روشن (mint),
         // تیره (red), or follow the system night mode.
         MosiTheme.dark = when (Prefs.themeMode(this)) {
@@ -111,6 +114,11 @@ class MainActivity : Activity() {
                 Prefs.save(this, settingsCard.readInto(Prefs.load(this)))
                 Prefs.setThemeMode(this, mode)
                 recreate()
+            },
+            onLanguageChanged = { lang ->
+                Prefs.save(this, settingsCard.readInto(Prefs.load(this)))
+                Prefs.setLanguage(this, lang)
+                recreate()
             }
         )
         routesPage = RoutesPage(
@@ -131,7 +139,7 @@ class MainActivity : Activity() {
             addView(settingsCard.build(), ui.lp(top = ui.dp(14)))
             addView(
                 TextView(this@MainActivity).apply {
-                    text = "تنظیمات از اتصال بعدی اعمال می‌شن.\nMosi VPN " +
+                    text = L.settingsApplyNote + "\nMosi VPN " +
                         BuildConfig.VERSION_NAME
                     textSize = 11.5f
                     setTextColor(MosiTheme.muted)
@@ -168,7 +176,7 @@ class MainActivity : Activity() {
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(MosiTheme.bg)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = if (L.en) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_RTL
             fitsSystemWindows = true
         }
         val column = LinearLayout(this).apply {
@@ -227,13 +235,13 @@ class MainActivity : Activity() {
                 .apply { marginStart = ui.dp(12) }
         }
         titles.addView(TextView(this).apply {
-            text = "موسی VPN"
+            text = L.appTitle
             textSize = 23f
             setTextColor(MosiTheme.text)
             typeface = MosiTheme.bold
         })
         titles.addView(TextView(this).apply {
-            text = "تونل رمزنگاری‌شده‌ات، با راه دلخواه خودت"
+            text = L.appSubtitle
             textSize = 12f
             setTextColor(MosiTheme.muted)
         })
@@ -249,7 +257,7 @@ class MainActivity : Activity() {
             setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6))
             elevation = ui.dp(10).toFloat()
         }
-        val names = listOf("اتصال", "راه‌ها", "تنظیمات")
+        val names = listOf(L.tabConnect, L.tabRoutes, L.tabSettings)
         tabLabels = names.mapIndexed { index, name ->
             TextView(this).apply {
                 text = name
@@ -320,14 +328,14 @@ class MainActivity : Activity() {
     private fun refreshServerLine() {
         val text = currentConfigText()
         if (text.isBlank()) {
-            connectPage.setServerLine("هنوز کانفیگی نیست؛ از تب تنظیمات واردش کن.")
+            connectPage.setServerLine(L.noConfigYetLine)
             return
         }
         val routes = Routes.parse(text)
         val summary = ConfigCheck.summary(text)
-        val address = summary.address ?: "کانفیگ بارگذاری شده"
+        val address = summary.address ?: L.configLoaded
         connectPage.setServerLine(
-            "$address\n${routes.size} راه در کانفیگ هست؛ از تب راه‌ها تست و انتخابشون کن."
+            "$address\n" + L.routesInConfig(routes.size)
         )
     }
 
@@ -343,12 +351,12 @@ class MainActivity : Activity() {
         if (VpnState.routeTestRunning ||
             (::routesPage.isInitialized && routesPage.isTesting())
         ) {
-            toast("تست راه در حال انجامه؛ تموم که شد وصل شو")
+            toast(L.routeTestRunningToast)
             return
         }
         val text = serverCard.configTextOrEmpty.trim()
         if (text.isEmpty()) {
-            toast("اول کانفیگ رو بچسبون یا وارد کن")
+            toast(L.pasteConfigFirst)
             showTab(2)
             return
         }
@@ -360,28 +368,28 @@ class MainActivity : Activity() {
         val dnsInput = settingsCard.dnsText.trim()
         val dnsList = IpCheck.parseDnsList(dnsInput)
         if (dnsInput.isNotEmpty() && dnsList.isEmpty()) {
-            toast("DNS باید آدرس عددی باشه، با کاما جدا شده")
+            toast(L.dnsNumeric)
             return
         }
         if (dnsList.isNotEmpty() && dnsList.none { IpCheck.isIpv4(it) }) {
-            toast("حداقل یه DNS نسخه IPv4 بذار")
+            toast(L.dnsNeedIpv4)
             return
         }
         val bypassLan = settingsCard.bypassSwitch?.isChecked ?: false
         if (bypassLan && dnsList.any { IpCheck.isPrivateOrReserved(it) }) {
-            toast("با دور زدن شبکه محلی، DNS محلی لو می‌ره؛ DNS عمومی بذار")
+            toast(L.dnsLocalLeak)
             return
         }
         val settings = settingsCard.readInto(Prefs.load(this))
         if (settings.splitMode == Settings.MODE_ONLY && settings.splitApps.isEmpty()) {
-            toast("برای پروکسی هر اپ حداقل یه اپ انتخاب کن")
+            toast(L.pickOneApp)
             return
         }
         Prefs.save(this, settings)
         try {
             ConfigVault.save(this, text + "\n")
         } catch (e: Exception) {
-            toast("کانفیگ امن ذخیره نشد: ${e.message}")
+            toast(L.configNotSaved(e.message))
             return
         }
         if (serverCard.expanded) serverCard.setExpanded(false)
@@ -418,7 +426,7 @@ class MainActivity : Activity() {
         routesPage.refresh(animate = false)
         refreshServerLine()
         refreshRouteChip()
-        toast("کانفیگ حذف شد")
+        toast(L.configDeleted)
     }
 
     private fun importConfig() {
@@ -433,16 +441,16 @@ class MainActivity : Activity() {
         val manager = getSystemService(ClipboardManager::class.java)
         val clip = manager?.primaryClip
         if (clip == null || clip.itemCount == 0) {
-            toast("کلیپ‌بورد خالیه")
+            toast(L.clipboardEmpty)
             return
         }
         val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
         if (text.isBlank()) {
-            toast("کلیپ‌بورد خالیه")
+            toast(L.clipboardEmpty)
             return
         }
         if (text.toByteArray(Charsets.UTF_8).size > ConfigCheck.MAX_CONFIG_BYTES) {
-            toast("محتوای کلیپ‌بورد برای کانفیگ زیادی بزرگه")
+            toast(L.clipboardTooBig)
             return
         }
         serverCard.setConfigText(text)
@@ -457,23 +465,23 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
             }
         }
-        toast("چسبونده شد؛ کلیپ‌بورد پاک شد")
+        toast(L.pastedClipboardCleared)
     }
 
     // -------------------------------------------------------- per-app proxy
 
     private fun showSplitDialog() {
         val current = Prefs.load(this)
-        val modes = arrayOf<CharSequence>("همه اپ‌ها", "فقط اپ‌های انتخابی", "همه به‌جز انتخابی‌ها")
+        val modes = arrayOf<CharSequence>(L.splitAllApps, L.splitOnlySelected, L.splitExceptSelected)
         var chosen = when (current.splitMode) {
             Settings.MODE_ONLY -> 1
             Settings.MODE_EXCLUDE -> 2
             else -> 0
         }
         AlertDialog.Builder(this)
-            .setTitle("پروکسی هر اپ")
+            .setTitle(L.perAppSection)
             .setSingleChoiceItems(modes, chosen) { _, which -> chosen = which }
-            .setPositiveButton("ادامه") { _, _ ->
+            .setPositiveButton(L.continueAction) { _, _ ->
                 when (chosen) {
                     0 -> {
                         Prefs.save(this, current.copy(splitMode = Settings.MODE_ALL))
@@ -483,42 +491,42 @@ class MainActivity : Activity() {
                     else -> pickApps(Settings.MODE_EXCLUDE, current)
                 }
             }
-            .setNegativeButton("لغو", null)
+            .setNegativeButton(L.cancel, null)
             .show()
     }
 
     private fun pickApps(mode: String, current: Settings) {
-        toast("در حال بارگذاری اپ‌ها…")
+        toast(L.loadingApps)
         thread(name = "mosi-app-list") {
             val apps = loadLaunchableApps()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (apps.isEmpty()) {
-                    toast("اپی پیدا نشد")
+                    toast(L.noAppsFound)
                     return@runOnUiThread
                 }
                 val labels = Array<CharSequence>(apps.size) { apps[it].label }
                 val selected = BooleanArray(apps.size) { apps[it].pkg in current.splitApps }
                 AlertDialog.Builder(this)
                     .setTitle(
-                        if (mode == Settings.MODE_ONLY) "اپ‌هایی که از VPN رد می‌شن"
-                        else "اپ‌هایی که VPN رو دور می‌زنن"
+                        if (mode == Settings.MODE_ONLY) L.appsThroughVpn
+                        else L.appsBypassVpn
                     )
                     .setMultiChoiceItems(labels, selected) { _, index, value ->
                         selected[index] = value
                     }
-                    .setPositiveButton("ذخیره") { _, _ ->
+                    .setPositiveButton(L.save) { _, _ ->
                         val picked = apps.filterIndexed { index, _ -> selected[index] }
                             .map { it.pkg }
                             .toSet()
                         if (mode == Settings.MODE_ONLY && picked.isEmpty()) {
-                            toast("حداقل یه اپ انتخاب کن")
+                            toast(L.pickAtLeastOne)
                         } else {
                             Prefs.save(this, current.copy(splitMode = mode, splitApps = picked))
                             settingsCard.refreshSplitLabel()
                         }
                     }
-                    .setNegativeButton("لغو", null)
+                    .setNegativeButton(L.cancel, null)
                     .show()
             }
         }
@@ -565,9 +573,9 @@ class MainActivity : Activity() {
                                     total += read
                                 }
                                 buffer.copyOf(total)
-                            } ?: throw IllegalStateException("فایل باز نشد")
+                            } ?: throw IllegalStateException(L.fileNotOpened)
                             if (bytes.size > ConfigCheck.MAX_CONFIG_BYTES) {
-                                toast("فایل برای کانفیگ زیادی بزرگه")
+                                toast(L.fileTooBig)
                                 return@let
                             }
                             serverCard.setConfigText(String(bytes, Charsets.UTF_8))
@@ -575,9 +583,9 @@ class MainActivity : Activity() {
                             routesPage.refresh(animate = false)
                             refreshServerLine()
                             refreshRouteChip()
-                            toast("کانفیگ وارد شد")
+                            toast(L.configImported)
                         } catch (e: Exception) {
-                            toast("وارد کردن نشد: ${e.message}")
+                            toast(L.importFailed(e.message))
                         }
                     }
                 }

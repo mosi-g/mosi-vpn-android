@@ -106,12 +106,30 @@ object Prefs {
     const val THEME_SYSTEM = "system"
     val THEME_MODES = setOf(THEME_LIGHT, THEME_DARK, THEME_SYSTEM)
 
+    /** UI language: "fa" (default, RTL) or "en" (LTR). */
+    fun language(ctx: Context): String {
+        val value = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString("language", LANG_FA) ?: LANG_FA
+        return if (value in LANGUAGES) value else LANG_FA
+    }
+
+    fun setLanguage(ctx: Context, value: String) {
+        val clean = if (value in LANGUAGES) value else LANG_FA
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString("language", clean)
+            .commit()
+    }
+
+    const val LANG_FA = "fa"
+    const val LANG_EN = "en"
+    val LANGUAGES = setOf(LANG_FA, LANG_EN)
+
     fun splitLabel(ctx: Context): String {
         val s = load(ctx)
         return when (s.splitMode) {
-            Settings.MODE_ONLY -> "فقط ${s.splitApps.size} اپ انتخابی"
-            Settings.MODE_EXCLUDE -> "همه اپ‌ها به‌جز ${s.splitApps.size} تا"
-            else -> "همه اپ‌ها"
+            Settings.MODE_ONLY -> L.splitOnly(s.splitApps.size)
+            Settings.MODE_EXCLUDE -> L.splitExclude(s.splitApps.size)
+            else -> L.splitAll
         }
     }
 }
